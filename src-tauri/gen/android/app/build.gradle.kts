@@ -42,8 +42,11 @@ android {
             manifestPlaceholders["usesCleartextTraffic"] = "false"
             isDebuggable = false
             isJniDebuggable = false
+            // Keep the reflection-based Tauri plugin bridge and launcher assets intact.
+            isMinifyEnabled = false
+            isShrinkResources = false
             optimization {
-               enable = true
+               enable = false
             }
             proguardFiles(
                 *fileTree(".") {
