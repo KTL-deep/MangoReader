@@ -13,7 +13,7 @@ export function readingStatus(m){
  if(l&&!Number.isFinite(l.spread)&&!Number.isFinite(l.r)&&positive(m?.syncPositionAt)&&(positive(l.p)||(positive(l.c)&&Number.isFinite(l.dy)&&l.dy<-.5)))return 'Читаю';
  return ''
 }
-export const matchesReadingFilter=(m,filter)=>!filter||readingStatus(m)===filter;
+export const matchesReadingFilter=(m,filter)=>filter==='Отложено'?m?.state===filter:!filter||readingStatus(m)===filter;
 export function pdfReadingProgress(index,total){
  if(!positive(index)||!Number.isFinite(total)||total<=1)return 0;
  if(index>=total-1)return 100;

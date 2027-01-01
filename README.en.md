@@ -16,16 +16,16 @@ Windows · Android · MIT
 
 ## Download
 
-**Version 0.1.18 · first stable release**
+**Version 0.1.19 · stable release**
 
 | Platform | Build |
 |---|---|
-| Android (ARM64) | [APK](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.18/MangoReader-0.1.18-Android.apk) |
-| Windows x64 | [Installer](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.18/MangoReader-0.1.18-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.18/MangoReader-0.1.18-Windows-x64-Portable.zip) |
+| Android (ARM64) | [APK](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.19/MangoReader-0.1.19-Android.apk) |
+| Windows x64 | [Installer](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.19/MangoReader-0.1.19-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.19/MangoReader-0.1.19-Windows-x64-Portable.zip) |
 
 [All releases and changes](https://github.com/KTL-deep/MangoReader/releases)
 
-**Android:** the first stable APK is ARM64 only (other ABIs are not included yet). Minimum installation version is Android 7.0; an up-to-date Android System WebView is recommended. Allow installation from your chosen source if prompted. Install an update over the previous build signed with the same key; do not uninstall the app first.
+**Android:** the stable APK is ARM64 only (other ABIs are not included yet). Minimum installation version is Android 7.0; an up-to-date Android System WebView is recommended. Allow installation from your chosen source if prompted. Install an update over the previous build signed with the same key; do not uninstall the app first.
 
 **Windows:** Windows x64 with Microsoft Edge WebView2 Runtime. Run the installer, or extract the portable archive and launch the EXE. Windows executables are not Authenticode-signed, so SmartScreen may show a warning. Use the official release and verify SHA-256 against its signed release manifest. Before updating, export important notes and check that pending sync has completed.
 
@@ -41,7 +41,7 @@ Reader checks the official GitHub release roughly five seconds after launch and 
 
 - **Distraction-free reading.** Text, page number, discreet chapter information and bookmarks. Two-page mode by default on larger screens, one page on phones.
 - **Your reading page.** Adjust book font, font size, line spacing, margins, one/two pages, page turns or continuous scrolling. Import TTF/OTF fonts. Choose paper color independently of the light/dark interface theme.
-- **Library.** Covers, progress, search, collections and tags, grid/list views. Sort by title, author, date added, last read or progress in either direction; your sort preference is saved locally, and unknown older timestamps remain last. Reading shows books with actual unfinished progress; Read means 100%. Long-press or open a card's context menu to edit its details.
+- **Library.** Covers, progress, search, collections and tags, grid/list views. Sort by title, author, date added, last read or progress in either direction; your sort preference is saved locally, and unknown older timestamps remain last. Reading shows books with actual unfinished progress; Read means 100%. Deferred shows books explicitly marked as deferred. Long-press or open a card's context menu to edit its details.
 - **Highlights and notes.** Save selected passages and comments; export a book's quotes to Markdown (ready for Mango Notes) or TXT. No direct Mango Notes integration.
 - **Navigation.** Table of contents, in-book search, bookmarks, Windows arrow keys and Android taps/swipes. Tap the page counter to switch between pages and percentage.
 - **Reading timer.** Choose a duration; tap the countdown to pause or resume it.

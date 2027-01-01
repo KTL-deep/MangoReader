@@ -498,7 +498,7 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
   if(typeof opts==='number')opts={waitMs:opts};
   const c=config;if(!c||!HEX.test(id||''))return {state:'unconfigured'};
   cancelPull();focusBook=id;
-  const epoch=pullEpoch,startedAt=Date.now(),wait=Math.max(0,Math.min(3500,Number(opts.waitMs??2500))),late=Math.max(wait,Math.min(12000,Number(opts.lateMs??8000))),initialDeadline=startedAt+wait,deadline=startedAt+late;
+  const epoch=pullEpoch,startedAt=Date.now(),wait=Math.max(0,Math.min(12000,Number(opts.waitMs??2500))),late=Math.max(wait,Math.min(12000,Number(opts.lateMs??8000))),initialDeadline=startedAt+wait,deadline=startedAt+late;
   const same=()=>config===c&&pullEpoch===epoch&&(!opts.guard||opts.guard());
   const guard=()=>same()&&Date.now()<deadline;
   const retry=()=>{if(config!==c||focusBook!==id)return;if(isActive(id)&&typeof opts.onRetry==='function')return opts.onRetry();return beforeOpen(id,{...opts,waitMs:0})};
@@ -805,5 +805,6 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
  }
  $('davdisconnect').onclick=disconnect;paint();
  let poll=setInterval(()=>{if(!document.hidden&&controller.configured())resume()},60000);window.addEventListener('pagehide',()=>{clearInterval(poll)},{once:true});
- return {start,resume,changed,flush,bookClosed,beforeOpen,setReading,deferPosition,disconnect,configured:controller.configured,sourceScopeKey,pendingDeletion,prepareDeletion,confirmDeletion,cancelDeletion};
+ function showOpenFallback(id,retry){focusBook=id;showPosition(id,navigator.onLine===false?'offline':'error',{detail:'Открыто сохранённое на устройстве место. Проверьте сеть и повторите синхронизацию.',persistent:true,retry})}
+ return {start,resume,changed,flush,bookClosed,beforeOpen,setReading,deferPosition,showOpenFallback,disconnect,configured:controller.configured,sourceScopeKey,pendingDeletion,prepareDeletion,confirmDeletion,cancelDeletion};
 }

@@ -18,4 +18,9 @@ assert.equal(readingStatus({readPct:100}),'Прочитано');
 assert.equal(matchesReadingFilter({readPct:0},'Читаю'),false);
 assert.equal(pdfReadingProgress(199,201),99);assert.equal(pdfReadingProgress(200,201),100);
 assert.equal(pdfReadingProgress(0,1),0);assert.equal(displayedProgress(99.9),99);
-console.log('PASS 20 deterministic shelf sorting and actual-progress checks');
+for(const readPct of [0,0.1,50,100]){
+ assert.ok(matchesReadingFilter({state:'Отложено',readPct},'Отложено'));
+ assert.equal(matchesReadingFilter({state:'Читаю',readPct},'Отложено'),false);
+}
+assert.ok(matchesReadingFilter({state:'Отложено',readPct:30},'Читаю'));
+console.log('PASS shelf sorting, actual progress and explicit deferred status');

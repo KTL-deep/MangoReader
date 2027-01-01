@@ -307,3 +307,9 @@ header.position-sync-host .brand,header.position-sync-host .top-actions{flex:0 0
 #shelf-sort .sort-hint{margin:8px 0 0;font:400 11px/1.4 Inter,sans-serif;color:var(--mute)}
 #shelf-sort .sort-hint[hidden]{display:none}
 @media(max-width:600px){#shelf-sort{inset:auto 10px max(10px,env(safe-area-inset-bottom)) 10px;width:auto;max-height:85dvh;margin:0;padding:16px}.sort-options button{min-height:42px!important}}
+
+/* Wrap status chips and tag selector instead of clipping the deferred group. */
+.shelf-filters{flex-wrap:wrap;gap:6px}.shelf-filters .chips{min-width:0;flex-wrap:wrap}.shelf-filters .chips button{white-space:nowrap}
+@media(max-width:440px){.shelf-filters .chips{gap:3px}.shelf-filters .chips button{padding-inline:7px}.shelf-filters .select-shell[data-select=group]{flex:0 1 auto}}
+
+#opening-position{max-width:min(23rem,88vw);text-align:center;background:var(--surface);color:var(--fg);border:1px solid var(--rule);border-radius:16px;padding:20px}#opening-message{margin:0 0 14px}#opening-cancel{min-height:40px;padding:6px 16px;border:0;border-radius:20px;background:var(--bg);color:var(--fg)}

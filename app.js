@@ -73,7 +73,7 @@ if(libSeq!==opening||db!==binding.db||currentScope()!==binding.scope)return;canc
  const file=await binding.store.file(m.id);if(!currentBinding(binding)||!sourceVisible(await binding.store.get(m.id),binding.scope)||!currentBinding(binding))return;
  if(!file){msg(binding.scope?'Файл книги ещё не загружен. Синхронизируйте выбранную папку Nextcloud.':'Локальный файл книги недоступен.');return}
  await open(file,latest,binding)
-}catch(e){msg(e.message)}};paintShelf({all,filtered,open:take,edit:m=>{if(currentBinding(binding))return editInfo(m,binding)}});if(!all.length&&binding.scope)$('catalog').querySelector('.empty').textContent='В выбранной папке Nextcloud нет подтверждённых книг. Добавьте книги в эту папку и синхронизируйте.';decoratePending(all,filtered);if(returning){window.scrollTo(0,libraryScroll);animateScreen($('library'),-1)}else window.scrollTo(0,existingScroll)}
+}catch(e){msg(e.message)}};paintShelf({all,filtered,showContinue:state!=='Отложено',open:take,edit:m=>{if(currentBinding(binding))return editInfo(m,binding)}});if(!all.length&&binding.scope)$('catalog').querySelector('.empty').textContent='В выбранной папке Nextcloud нет подтверждённых книг. Добавьте книги в эту папку и синхронизируйте.';decoratePending(all,filtered);if(returning){window.scrollTo(0,libraryScroll);animateScreen($('library'),-1)}else window.scrollTo(0,existingScroll)}
 function deadlineWait(p,deadline){
  let timer;const left=Math.max(0,deadline-Date.now());if(!left)return Promise.resolve(false);
  return Promise.race([Promise.resolve(p).catch(()=>false),new Promise(r=>{timer=setTimeout(()=>r(false),left)})]).finally(()=>clearTimeout(timer))
@@ -83,7 +83,7 @@ function deadlineWait(p,deadline){
 // revision is never allowed to move the reader after user intent.
 function sameSession(s){return !!s&&readingSession===s&&s.seq===opening&&s.store===localStore&&s.scope===currentScope()&&!profileSwitching&&!leavingReader}
 function endReadingSession(s=readingSession){if(s&&readingSession===s){s.interaction++;s.ticket=null;readingSession=null;autoSync.setReading(false)}}
-function markReadingInteraction(){if(readingSession)readingSession.interaction++}
+function markReadingInteraction(){if(readingSession&&!openingBook)readingSession.interaction++}
 function ticketCurrent(t){return sameSession(t.session)&&t.session.ticket===t&&t.session.interaction===t.epoch&&(!meta||(meta.id===t.id&&positionToken(meta)===t.baselineToken))}
 function deferTicket(t){if(sameSession(t.session)&&t.session.ticket===t)autoSync.deferPosition(t.id)}
 const positionFields=['idx','leaf','readPct','positionRev','syncPositionAt','anchor','y','dy','restoredAt','lifeRev'];
@@ -127,7 +127,7 @@ async function receiveLate(ticket,{apply}){
  await applyLiveLate(ticket,result.record)
 }
 async function prioritizedOpen(ticket,deadline){
- const overallDeadline=deadline+5500;
+ const overallDeadline=deadline;
  try{
    // Vault/profile initialization may itself exceed the initial UI budget.
    // Keep the task alive, never beyond the original eight-second window.
@@ -144,13 +144,31 @@ function resumeReadingPosition({force=false,nativeForeground=false}={}){
  const t=makeTicket(s,meta.id,positionToken(meta));
  return autoSync.beforeOpen(t.id,{waitMs:0,lateMs:8000,guard:()=>sameSession(t.session)&&t.session.ticket===t,onLate:data=>receiveLate(t,data),onRetry:()=>resumeReadingPosition({force:true})}).catch(()=>{})
 }
+let gateOwner=null,gateDelay;
+function closeOpeningGate(s){
+ if(gateOwner!==s)return;gateOwner=null;clearTimeout(gateDelay);$('reader').inert=false;
+ if($('opening-position').open)$('opening-position').close();
+}
+function cancelOpening(){
+ const s=gateOwner;if(!s||readingSession!==s)return false;
+ closeOpeningGate(s);endReadingSession(s);opening++;openingBook=false;msg('');
+ if(s.assigned)void library();return true
+}
+function startOpeningGate(s){
+ gateOwner=s;$('reader').inert=true;
+ gateDelay=setTimeout(()=>{if(gateOwner!==s)return;
+ $('opening-message').textContent=s.scope||autoSync.configured?.()?'Проверяем место чтения в Nextcloud…':'Открываем книгу…';
+ $('opening-position').showModal()
+ },120)
+}
+on('opening-cancel',cancelOpening);$('opening-position').addEventListener('cancel',e=>{e.preventDefault();cancelOpening()});
 async function open(f,m,binding){
  if(profileSwitching||openingBook||leavingReader||(binding&&!currentBinding(binding)))return;
  if(!m&&currentScope()){msg(IMPORT_SCOPE_MESSAGE);return}
  if(!f){msg('Файл книги ещё не загружен. Синхронизируйте библиотеку.');return}
  const openingStore=localStore,seq=++opening,session={store:openingStore,scope:currentScope(),seq,id:m?.id||null,phase:'loading',interaction:0,positionMark:null,ticket:null,pendingLate:null,assigned:false};
- readingSession=session;openingBook=true;positionIntent=false;autoSync.setReading(true);
- let syncDeadline=m?.id?Date.now()+2500:0,fastPull=m?.id?prioritizedOpen(makeTicket(session,m.id,positionToken(m)),syncDeadline):null,b,opened=false;
+ readingSession=session;openingBook=true;startOpeningGate(session);positionIntent=false;autoSync.setReading(true);
+ let syncDeadline=m?.id?Date.now()+8000:0,fastPull=m?.id?prioritizedOpen(makeTicket(session,m.id,positionToken(m)),syncDeadline):null,b,opened=false;
  try{
   msg('Открываю книгу…');b=await readFile(f);if(!sameSession(session))return;
   if(!m){
@@ -161,8 +179,12 @@ async function open(f,m,binding){
    m=await openingStore.get(id)||m
   }
   if(!sameSession(session))return;
-  if(!fastPull){syncDeadline=Date.now()+2500;fastPull=prioritizedOpen(makeTicket(session,m.id,positionToken(m)),syncDeadline)}
-  if(fastPull&&Date.now()<syncDeadline)await deadlineWait(fastPull,syncDeadline);
+  if(!fastPull){syncDeadline=Date.now()+8000;fastPull=prioritizedOpen(makeTicket(session,m.id,positionToken(m)),syncDeadline)}
+  const pullResult=await deadlineWait(fastPull,syncDeadline);
+  if(!sameSession(session))return;
+  // No result from this opening may move the reader after local fallback.
+  session.ticket=null;
+  const localFallback=(!pullResult||['pending','offline','error','deferred'].includes(pullResult.state))&&(session.scope||autoSync.configured?.());
   if(!sameSession(session))return;
   m=await openingStore.get(m.id)||m;
   if(m.deletedAt||!sourceVisible(m,autoSync.sourceScopeKey?.()))throw Error(m.deletedAt?'Книга удалена на другом устройстве.':'Книга больше не находится в выбранной папке Nextcloud.');
@@ -172,10 +194,12 @@ async function open(f,m,binding){
   const projection=positionProjection(m);m.positionRev=projection.positionRev;m.lifeRev=projection.lifeRev;session.phase='rendering';session.positionMark=positionToken(m);if(session.ticket)session.ticket.baselineToken=session.positionMark;
   setupWeights();m.lastRead=Date.now();if(b.cover)m.cover=b.cover;await save();if(!sameSession(session)||book!==b)return;idx=m.idx;for(let key of ['font','size','line','margin'])$(key).disabled=!!b.pdf;document.body.classList.toggle('scroll-mode',scrollMode());$('flow').value=prefs.flow||'page';$('flow').disabled=!!b.pdf;$('flow').title=b.pdf?'PDF сохраняет исходные страницы':'';$('spreadpref').disabled=!b.pdf&&prefs.flow==='scroll';document.body.classList.add('reading');document.body.classList.remove('chrome-open');document.body.classList.toggle('spread-mode',!b.pdf);$('bm').hidden=true;$('finder').hidden=true;$('results').replaceChildren();$('tools').hidden=true;$('pdfzoom').hidden=!b.pdf;$('reader').classList.toggle('pdf-book',!!b.pdf);$('library').hidden=true;$('reader').hidden=false;$('page').setAttribute('aria-label',mobileReader()?'Текст книги. Меню по нажатию в центре.':'Текст книги. Esc открывает меню, стрелки листают страницы.');$('section').replaceChildren();let n=b.pdf?b.pdf.numPages:b.chap.length;m.parts=n;for(let i=0;i<n;i++)$('section').add(new Option(b.pdf?'Страница '+(i+1):b.chap[i].name,i));
   await render();if(!sameSession(session)||book!==b)return;restoreLeaf();updateBattery();tickClock();msg('');animateScreen($('reader'),1);
-  session.phase='ready';opened=true;openingBook=false;
+  await new Promise(r=>requestAnimationFrame(r));if(!sameSession(session))return;
+  session.phase='ready';opened=true;openingBook=false;closeOpeningGate(session);
+  if(localFallback)autoSync.showOpenFallback?.(m.id,()=>resumeReadingPosition({force:true}));
   const late=session.pendingLate;session.pendingLate=null;if(late)await applyLiveLate(late.ticket,late.record)
  }finally{
-  if(!opened){
+  closeOpeningGate(session);if(!opened){
    if(readingSession===session){endReadingSession(session);if(book===b&&b)await library()}
    if(b&&!session.assigned){b.dispose?.();b.pdf?.destroy()}
   }
@@ -477,6 +501,7 @@ async function leaveReader(){if(leavingReader)return;leavingReader=true;markRead
  }catch{/* save already reports errors; keep the book open */}finally{leavingReader=false}
 }
 window.mangoAndroidBack=()=>{
+  if(cancelOpening())return true;
   if($('reader-update')?.open)return readerUpdater.back();
   if(leavingReader){resetExitBack();return true}
   if(openingBook&&!book){resetExitBack();endReadingSession();opening++;openingBook=false;msg('');return true}
