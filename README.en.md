@@ -1,0 +1,122 @@
+<div align="center">
+
+<img src="mango-outline.svg" width="72" alt="Mango Reader">
+
+# Mango Reader
+
+**A reading space that puts the book first.**
+
+Windows · Android · MIT
+
+[Download](#download) · [Features](#features) · [Nextcloud sync](#nextcloud--webdav-sync) · [Русский](README.md)
+
+</div>
+
+![Mango Reader — two-page reading on Windows](docs/assets/screens/desktop-reading-light.png)
+
+## Download
+
+**Version 0.1.18 · first stable release**
+
+| Platform | Build |
+|---|---|
+| Android (ARM64) | [APK](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.18/MangoReader-0.1.18-Android.apk) |
+| Windows x64 | [Installer](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.18/MangoReader-0.1.18-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.18/MangoReader-0.1.18-Windows-x64-Portable.zip) |
+
+[All releases and changes](https://github.com/KTL-deep/MangoReader/releases)
+
+**Android:** the first stable APK is ARM64 only (other ABIs are not included yet). Minimum installation version is Android 7.0; an up-to-date Android System WebView is recommended. Allow installation from your chosen source if prompted. Install an update over the previous build signed with the same key; do not uninstall the app first.
+
+**Windows:** Windows x64 with Microsoft Edge WebView2 Runtime. Run the installer, or extract the portable archive and launch the EXE. Windows executables are not Authenticode-signed, so SmartScreen may show a warning. Use the official release and verify SHA-256 against its signed release manifest. Before updating, export important notes and check that pending sync has completed.
+
+### Updates
+
+Reader checks the official GitHub release roughly five seconds after launch and waits for an idle library before displaying an available update. It offers only a newer stable version with a verified release-manifest signature and SHA-256. Installation starts when you choose Update, never by force.
+
+- **Android:** the OS shows its normal installation confirmation; grant permission to install from this source if needed. The APK must retain the same signing identity.
+- **Windows Setup:** opens the regular installer, not a forced silent installation.
+- **Windows Portable:** saves the verified new EXE, closes the app and opens its folder for you to launch the new version manually.
+
+## Features
+
+- **Distraction-free reading.** Text, page number, discreet chapter information and bookmarks. Two-page mode by default on larger screens, one page on phones.
+- **Your reading page.** Adjust book font, font size, line spacing, margins, one/two pages, page turns or continuous scrolling. Import TTF/OTF fonts. Choose paper color independently of the light/dark interface theme.
+- **Library.** Covers, progress, search, collections and tags, grid/list views. Sort by title, author, date added, last read or progress in either direction; your sort preference is saved locally, and unknown older timestamps remain last. Reading shows books with actual unfinished progress; Read means 100%. Long-press or open a card's context menu to edit its details.
+- **Highlights and notes.** Save selected passages and comments; export a book's quotes to Markdown (ready for Mango Notes) or TXT. No direct Mango Notes integration.
+- **Navigation.** Table of contents, in-book search, bookmarks, Windows arrow keys and Android taps/swipes. Tap the page counter to switch between pages and percentage.
+- **Reading timer.** Choose a duration; tap the countdown to pause or resume it.
+
+![Mango Reader library with covers and reading progress](docs/assets/screens/desktop-library-light.png)
+
+<div align="center">
+<img src="docs/assets/screens/mobile-library-dark.png" width="245" alt="Android library in dark theme">  
+<img src="docs/assets/screens/mobile-reading-paper.png" width="245" alt="Reading on a phone">  
+<img src="docs/assets/screens/mobile-quotes-dark.png" width="245" alt="Quotes and comments on Android">
+</div>
+
+Screenshots show the working Russian-language interface in desktop and mobile viewport sizes, using fictional demo books with original cover art and text.
+
+## Controls
+
+| Action | Windows | Android |
+|---|---|---|
+| Turn pages | ← / →, window edge, mouse wheel in paged mode | Swipe or tap the edge |
+| Show the menu | Esc | Tap the center |
+| Return to library | Second Esc / back arrow | System Back |
+| Book details | Right click / card menu | Long press / card menu |
+| Toggle pages/percentage | Click page number | Tap page number |
+
+Esc first closes an open menu. Page counts in continuous scrolling are estimates; PDF uses its original sheet numbers.
+
+## Formats
+
+| Format | Support |
+|---|---|
+| DRM-free EPUB | Text, illustrations, covers, sections, basic formatting |
+| FB2 / FB2.ZIP | Books, embedded images, ZIP with one FB2 |
+| PDF | Original pages, zoom, search and selection when a text layer exists |
+| TXT | UTF-8 and common Windows-1251 |
+| HTML / HTM | Safe local text and basic formatting, no scripts |
+| CBZ | Image pages in natural order |
+
+**Limits:** PDFs up to 128 MB; other files up to 64 MB. Large archives and embedded images are bounded to protect memory. Complex EPUB styling may be simplified. PDF fonts cannot be replaced; OCR for image-only scans is not included. DRM-protected and encrypted files are not bypassed. MOBI, AZW3, DjVu, RTF and CBR are not among the supported formats.
+
+## Nextcloud / WebDAV sync
+
+Mango Reader works locally without cloud setup. Use your own Nextcloud/WebDAV over HTTPS to share reading state across devices.
+
+1. Open **Nextcloud / WebDAV** in library settings.
+2. Enter your WebDAV URL (e.g. `https://example.com/remote.php/dav/files/user/`), username and Nextcloud app password.
+3. Choose **Check address** to validate HTTPS without sending your password.
+4. Choose the books folder relative to that URL (e.g. `Books/Reading`) and connect. If the URL already points to a separate folder, use `.`.
+
+**The selected folder controls the visible library.** Only supported ordinary files directly inside this folder appear once verified. Subfolders are not scanned. To add books to a connected library, place the files in the chosen folder using Nextcloud. Switching folders changes what is visible; identical book content keeps its shared reading state.
+
+A separate managed `MangoReader` directory at the account root stores sync data and managed copies. Books are identified by SHA-256; ETags avoid unnecessary re-downloads. Different accounts have separate local libraries.
+
+**Reading position** is saved locally during navigation and synced through a dedicated position channel. The app checks the position on open and sends changes during reading, on exit or when connectivity returns. Returning from another app checks the open book position or immediately refreshes the library. If a newer remote position arrives too late to apply safely, the reader suggests reopening the book. Offline reading remains available from saved data; abrupt OS termination cannot guarantee a completed network upload, so unacknowledged positions retry on reconnect.
+
+Quotes, comments, bookmarks and tags sync too. Update all your devices for correct removal propagation and conflict handling. Sync is not a substitute for backups.
+
+> [!IMPORTANT]
+> **Deleting a book in a connected library may remove the original files from Nextcloud.** Reader lists the exact paths and asks for confirmation. A changed file version is not deleted blindly. Confirmed offline requests can queue until reconnect and may be cancelled before execution. An externally missing source hides the card after verification, without removing unrelated files or notes.
+
+### Privacy
+
+No mandatory Mango account. Sync credentials are stored in Windows Credential Manager or Android Keystore; if unavailable, access lasts for the current session only. HTTPS certificate verification is always enforced. Android 17 may request local-network permission for a LAN server. Automatic Android backup is disabled in the application manifest; device-to-device migration behavior can vary by OS and manufacturer. Use Nextcloud and manual exports for backups. Local books and notes do not constitute an end-to-end encrypted cloud archive: use a trusted server and an app password.
+
+## Development
+
+Tauri 2 · Rust · Vite · JavaScript · PDF.js
+
+Requirements: Node.js 22.12+, Rust and the Tauri platform toolchain.
+
+```bash
+npm ci
+npm run build
+npm test
+```
+
+[MIT License](LICENSE) · [Third-party licenses](THIRD-PARTY.md)
+
+Mango Reader is an independent project. Documentation and tests use fictional demo books, not personal files or credentials.

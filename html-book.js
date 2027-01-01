@@ -1,0 +1,6 @@
+import {parse} from 'parse5';
+// Parse into a plain-data tree, then copy harmless book tags into an XML document.
+// Neither browser HTML parsing nor insertion into the active page is used here.
+export function htmlContent(bytes){let root=parse(new TextDecoder().decode(bytes)),doc=document.implementation.createDocument(null,'book'),title='';
+const allow=new Set('html body main section article div header footer p h1 h2 h3 h4 h5 h6 ol ul li blockquote pre strong b i em sub sup code s u br span a figure figcaption'.split(' ')),skip=new Set('script style noscript iframe object svg math form img video audio link base'.split(' '));let nodes=0;
+function copy(n,parent,depth){if(++nodes>150000||depth>128)throw Error('Слишком сложный HTML');if(n.nodeName==='#text'){parent.appendChild(doc.createTextNode(n.value));return}if(skip.has(n.tagName))return;if(n.tagName==='title'){title=n.childNodes?.map(x=>x.value||'').join('').trim()||'';return}let target=parent;if(allow.has(n.tagName)){target=doc.createElement(n.tagName);parent.appendChild(target)}for(let c of n.childNodes||[])copy(c,target,depth+1)}copy(root,doc.documentElement,0);return {root:doc.documentElement,title}}

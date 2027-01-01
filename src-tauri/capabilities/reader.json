@@ -1,0 +1,1 @@
+{"identifier":"reader-sandbox","description":"Offline personal reader; no unrestricted native IO or shell","windows":["main"],"permissions":["core:default","dialog:allow-save","fs:allow-write-text-file","core:window:allow-destroy"]}

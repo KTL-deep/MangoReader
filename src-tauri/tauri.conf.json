@@ -1,0 +1,48 @@
+{
+  "productName": "Mango Reader",
+  "version": "0.1.18",
+  "identifier": "ru.ktl.mangoreader",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5173"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Mango Reader",
+        "label": "main",
+        "width": 1060,
+        "height": 760,
+        "minWidth": 340,
+        "minHeight": 460
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; font-src 'self' data:; connect-src ipc: http://ipc.localhost 'self' blob:; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; frame-src 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "targets": [
+      "nsis"
+    ],
+    "useLocalToolsDir": true,
+    "category": "Productivity",
+    "shortDescription": "A minimal offline-first ebook reader",
+    "homepage": "https://ktl-deep.github.io/MangoReader/",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "English",
+          "Russian"
+        ],
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}

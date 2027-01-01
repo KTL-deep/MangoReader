@@ -1,0 +1,7 @@
+{
+  "default": "mango-reader.svg",
+  "bg_color": "#17181A",
+  "android_fg": "android-launcher-foreground.svg",
+  "android_fg_scale": 100,
+  "android_monochrome": "android-launcher-monochrome.svg"
+}
