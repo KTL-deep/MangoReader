@@ -48,7 +48,7 @@ function inspectListing(response,sourceScope){
  // Old transports without response.path may import but cannot assert absence.
  const requested=partsOf(response.path||'');
  if(/^https?:\/\//i.test(sourceScope||'')&&requested&&!equalParts(requested,partsOf(sourceScope)))throw Error('Путь ответа WebDAV не совпадает с выбранной папкой книг');
- const base=requested?.length?requested:rows.find(r=>r.collection&&r.parts?.at(-1)==='MangoReader')?.parts;
+ const base=requested?requested:rows.find(r=>r.collection&&r.parts?.at(-1)==='MangoReader')?.parts;
  if(!base)return {books:[],complete:false,scopeVerified:false,base:null,unsupported:[],directNames:new Set()};
  let complete=response.status===207&&!!requested&&d.documentElement?.localName==='multistatus'&&d.documentElement?.namespaceURI===DAV,own=0;
  const byName=new Map(),directNames=new Set(),unsupported=[];

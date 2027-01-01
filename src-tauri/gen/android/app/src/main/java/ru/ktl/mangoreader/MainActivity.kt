@@ -17,6 +17,7 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     readerWebView = webView
+    webView.overScrollMode = android.view.View.OVER_SCROLL_NEVER
     if (android.os.Build.VERSION.SDK_INT >= 26) webView.defaultFocusHighlightEnabled = false
     updateSafeTop()
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

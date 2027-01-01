@@ -1,3 +1,5 @@
+import {attachBookProgressReset} from './book-progress-reset.js';
+import {installShelfPull} from './shelf-pull.js';
 import {requestPagination,cancelPagination} from './pagination.js';
 import {attachReaderFonts} from './reader-fonts.js';
 import {installSelectMenus} from './select-menu.js';
@@ -27,7 +29,7 @@ async function selectLibraryProfile(key,options){
  // Never allow a pending import or a stale card to commit into the new account.
  profileSwitching=true;endReadingSession();opening++;openingBook=false;lastClosedBook=null;editTarget=deleteTarget=editBinding=null;clearShelf();
  try{
-  for(const id of ['bookinfo','deleteconfirm'])if($(id)?.open)$(id).close();
+  for(const id of ['resetprogressconfirm','bookinfo','deleteconfirm'])if($(id)?.open)$(id).close();
   let next=name===fontDb?.name?fontDb:await libraryDb(name);await activateLibraryName(name);
   db=next;localStore=storeForDb(next);$('search').value='';$('group').value='';for(const chip of document.querySelectorAll('.chips button'))chip.classList.toggle('sel',!chip.dataset.state);
   await library();return localStore
@@ -42,6 +44,7 @@ async function inspectSourceBook(file,id){
  }finally{b.dispose?.();if(b.pdf)await b.pdf.destroy()}
 }
 const autoSync=attachAutoSync({store:{all:()=>localStore.all(),get:id=>localStore.get(id),file:id=>localStore.file(id),put:putBookRecord,add:putBookRecord,addSource:(m,f,scope)=>localStore.addSource(m,f,scope),setSourcePresence:(id,present,scope)=>localStore.setSourcePresence(id,present,scope)},profile:selectLibraryProfile,importSource:inspectSourceBook,scopeForStore:()=>db?.name,refresh:refreshShelf,flushLocal:flushReadingLocally,isActive:id=>!!book&&meta?.id===id});
+installShelfPull({enabled:()=>!openingBook&&!profileSwitching&&autoSync.configured(),refresh:()=>autoSync.refreshShelfNow()});
 function save(){let m=meta,store=localStore,session=readingSession;if(!m)return Promise.resolve();
  const token=positionToken(m),positionChanged=!!session&&session.positionMark!==token;
  return store.put(m).then(v=>{
@@ -60,7 +63,7 @@ function animateScreen(el,direction){
 async function library(){endReadingSession();openingBook=false;positionIntent=false;let returning=!!book,existingScroll=window.scrollY;if(returning)screenMotion?.cancel();let libSeq=++opening;const binding={db,store:localStore,scope:currentScope()};
 if(renderedShelfDb!==binding.db||renderedShelfScope!==binding.scope){
  clearShelf();renderedShelfDb=binding.db;renderedShelfScope=binding.scope;
- editTarget=deleteTarget=editBinding=null;for(const id of ['bookinfo','deleteconfirm'])if($(id)?.open)$(id).close();
+ editTarget=deleteTarget=editBinding=null;for(const id of ['resetprogressconfirm','bookinfo','deleteconfirm'])if($(id)?.open)$(id).close();
  $('group').value='';$('search').value='';for(const chip of document.querySelectorAll('.chips button'))chip.classList.toggle('sel',!chip.dataset.state);
 }
 $('importbtn').setAttribute('aria-label',binding.scope?'Как добавить книгу в папку Nextcloud':'Добавить книгу');$('importbtn').title=binding.scope?IMPORT_SCOPE_MESSAGE:'Добавить книгу';
@@ -361,7 +364,9 @@ async function cancelPendingFor(id,target){
 }
 on('cancelpendingdelete',()=>cancelPendingFor(editTarget?.id,null));
 on('cancelpendingconfirm',()=>cancelPendingFor(deleteTarget?.id,deleteTarget));
-let editTarget;async function editInfo(m,binding){
+let editTarget;
+attachBookProgressReset({getTarget:()=>editTarget&&currentBinding(editBinding)?{id:editTarget.id,title:editTarget.title,binding:editBinding}:null,isCurrent:currentBinding,changed:id=>autoSync.changed(id),refresh:refreshShelf,report:msg});
+async function editInfo(m,binding){
  const latest=await binding.store.get(m.id);if(!currentBinding(binding)||!sourceVisible(latest,binding.scope)||openingBook)return;
  let all=(await binding.store.all()).filter(m=>sourceVisible(m,binding.scope));if(!currentBinding(binding)||openingBook||!all.some(x=>x.id===m.id))return;
  editBinding=binding;editTarget=structuredClone(latest);m=latest;paintPendingCard(m.id);$('collection').value=m.collection||'';$('tags').value=(m.tags||[]).join(', ');$('state').value=m.state||'Читаю';

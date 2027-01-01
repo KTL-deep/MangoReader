@@ -136,7 +136,7 @@ fn path_segments(url:&Url)->Result<Vec<String>,&'static str>{
     }
     Ok(parts)
 }
-// For modern Nextcloud, managed metadata belongs in the account's root.
+// Identify the account prefix for validating exact source paths; it is not the metadata root.
 // A legacy /remote.php/webdav endpoint identifies its account via authentication.
 fn nextcloud_root(parts:&[String])->Result<Option<usize>,&'static str>{
     if let Some(i)=parts.iter().position(|s|s=="remote.php"){
@@ -152,7 +152,6 @@ fn explicit_subfolder(parts:&[String],root:Option<usize>)->bool{
     root.map_or(!parts.is_empty()&&!parts.iter().any(|p|p=="remote.php"),|n|parts.len()>n)
 }
 fn source_selected(url:&mut Url, parts:&[String], root:Option<usize>, folder:&str)->Result<(),&'static str>{
-    if folder=="."&&!explicit_subfolder(parts,root){return Err("Укажите отдельную папку книг, а не корень аккаунта")}
     let is_managed=parts.last().map(String::as_str)==Some("MangoReader")&&root.map_or(true,|n|parts.len()>n);
     let mut selected=Vec::new();
     if folder!="MangoReader"&&folder!="."{
@@ -170,6 +169,10 @@ fn source_selected(url:&mut Url, parts:&[String], root:Option<usize>, folder:&st
     Ok(())
 }
 fn target_scoped(endpoint:&str,path:&str,folder:Option<&str>,scope:Scope)->Result<Url,&'static str>{
+    target_named(endpoint,path,folder,scope,"Mango Reader")
+}
+fn target_named(endpoint:&str,path:&str,folder:Option<&str>,scope:Scope,name:&str)->Result<Url,&'static str>{
+    if !matches!(name,"Mango Reader"|"MangoReader"){return Err("Недопустимое имя каталога данных")}
     let mut url=parse_dav_endpoint(endpoint)?;
     let (kind,source)=route(path)?;
     if matches!(kind,Route::PositionCollection|Route::PositionRecord)&&scope!=Scope::Canonical{return Err("Позиции чтения доступны только в основной области синхронизации")}
@@ -185,21 +188,20 @@ fn target_scoped(endpoint:&str,path:&str,folder:Option<&str>,scope:Scope)->Resul
         drop(out);
         return Ok(url)
     }
-    // Never infer any migration source except the entered endpoint or the chosen folder.
-    if scope==Scope::LegacySource{
-        source_selected(&mut url,&segments,root,folder.ok_or("Укажите папку книг для прежней области")?)?;
-    } else if scope==Scope::Canonical{
-        if let Some(n)=root{
-            let mut out=url.path_segments_mut().map_err(|_|"Некорректный адрес WebDAV")?;
-            out.pop_if_empty();
-            for _ in n..segments.len(){out.pop();}
-        }
+    // Canonical records always belong inside the exact selected book folder.
+    // These are trusted, fixed names, never taken from an arbitrary DAV href.
+    if scope==Scope::Canonical {
+        source_selected(&mut url,&segments,root,folder.unwrap_or("."))?;
+    } else if scope==Scope::LegacySource {
+        let f=folder.ok_or("Укажите папку книг")?;
+        if f=="."&&!explicit_subfolder(&segments,root){return Err("Не указана прежняя папка")}
+        source_selected(&mut url,&segments,root,f)?;
     }
     let managed_parts=path_segments(&url)?;
-    let is_managed=managed_parts.last().map(String::as_str)==Some("MangoReader")&&nextcloud_root(&managed_parts)?.map_or(true,|n|managed_parts.len()>n);
+    let skip=scope!=Scope::Canonical&&managed_parts.last().map(String::as_str)==Some("MangoReader")&&root.map_or(true,|n|managed_parts.len()>n);
     let mut out=url.path_segments_mut().map_err(|_|"Некорректный адрес WebDAV")?;
     out.pop_if_empty();
-    if !is_managed{out.push("MangoReader");}
+    if !skip{out.push(if scope==Scope::Canonical{name}else{"MangoReader"});}
     for s in path.split('/').filter(|s|!s.is_empty()){out.push(s);}
     if matches!(kind,Route::Collection|Route::PositionCollection){out.push("");}
     drop(out);
@@ -503,9 +505,11 @@ pub async fn reader_dav_probe(app:tauri::AppHandle,endpoint:String,ask_local:Opt
 
 #[tauri::command]
 pub async fn reader_dav(endpoint:String,user:String,password:String,path:String,method:String,payload:Option<String>,etag:Option<String>,immutable:Option<bool>,source_folder:Option<String>,scope:Option<String>,max_bytes:Option<usize>,confirm_delete:Option<bool>)->Result<serde_json::Value,String>{
-    let scope=Scope::parse(scope.as_deref())?;
+    let compat=scope.as_deref()==Some("selected-joined");
+    let scope=if compat { Scope::Canonical } else { Scope::parse(scope.as_deref())? };
     // Check endpoint/path before method so insecure addresses always produce a clear diagnostic.
-    let url=target_scoped(&endpoint,&path,source_folder.as_deref(),scope)?;
+    let url=if compat{target_named(&endpoint,&path,source_folder.as_deref(),scope,"MangoReader")?}
+        else{target_scoped(&endpoint,&path,source_folder.as_deref(),scope)?};
     let actual_path=url.path().to_owned();
     let (kind,source)=route(&path)?;
     allowed_method(kind,scope,&method)?;
@@ -515,6 +519,10 @@ pub async fn reader_dav(endpoint:String,user:String,password:String,path:String,
     if method=="DELETE"{
         if confirm_delete!=Some(true){return Err("Удаление файла требует явного подтверждения".into())}
         if kind==Route::SourceBook&&source_folder.is_none(){return Err("Укажите выбранную папку исходных книг".into())}
+        if kind==Route::SourceBook&&source_folder.as_deref()==Some("."){
+            let entered=parse_dav_endpoint(&endpoint)?;let parts=path_segments(&entered)?;
+            if !explicit_subfolder(&parts,nextcloud_root(&parts)?){return Err("Для удаления выберите отдельную папку книг, а не корень аккаунта.".into())}
+        }
         if etag.is_none(){return Err("Для безопасного удаления требуется ETag".into())}
     }
     let verb=Method::from_bytes(method.as_bytes()).map_err(|_|"Недопустимый метод")?;
@@ -611,14 +619,14 @@ mod tests {
     }
     #[test] fn secure_paths() {
         let u=target("https://example.test/remote.php/dav/files/tim/","books/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.bin").unwrap();
-        assert_eq!(u.as_str(),"https://example.test/remote.php/dav/files/tim/MangoReader/books/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.bin");
-        assert_eq!(target("https://example.test/MangoReader/","devices").unwrap().as_str(),"https://example.test/MangoReader/devices/");
-        assert_eq!(target("https://example.test/a/MangoReader","").unwrap().as_str(),"https://example.test/a/MangoReader/");
+        assert_eq!(u.as_str(),"https://example.test/remote.php/dav/files/tim/Mango%20Reader/books/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.bin");
+        assert_eq!(target("https://example.test/MangoReader/","devices").unwrap().as_str(),"https://example.test/MangoReader/Mango%20Reader/devices/");
+        assert_eq!(target("https://example.test/a/MangoReader","").unwrap().as_str(),"https://example.test/a/MangoReader/Mango%20Reader/");
         assert_eq!(target("https://example.test/a/%4DangoReader/","source/A%20%23%25%20book.EPUB").unwrap().as_str(),"https://example.test/a/%4DangoReader/A%20%23%25%20book.EPUB");
         assert_eq!(target("https://example.test/remote.php/dav/files/tim/","source/%D0%9A%D0%BD%D0%B8%D0%B3%D0%B0.pdf").unwrap().as_str(),"https://example.test/remote.php/dav/files/tim/MangoReader/%D0%9A%D0%BD%D0%B8%D0%B3%D0%B0.pdf");
 
         assert_eq!(target_with_source("https://example.test/remote.php/dav/files/tim/","source-list",Some("Книги/Чтение")).unwrap().as_str(),"https://example.test/remote.php/dav/files/tim/%D0%9A%D0%BD%D0%B8%D0%B3%D0%B8/%D0%A7%D1%82%D0%B5%D0%BD%D0%B8%D0%B5/");
-        assert!(target_with_source("https://example.test/remote.php/dav/files/tim/","source-list",Some(".")).is_err());
+        assert_eq!(target_with_source("https://example.test/remote.php/dav/files/tim/","source-list",Some(".")).unwrap().path(),"/remote.php/dav/files/tim/");
         assert_eq!(target_with_source("https://example.test/remote.php/dav/files/tim/Books/","source/A.pdf",Some(".")).unwrap().as_str(),"https://example.test/remote.php/dav/files/tim/Books/A.pdf");
         assert!(target_with_source("https://example.test/remote.php/dav/files/tim/","source-list",Some("../private")).is_err());
         for url in ["http://localhost","https://u:p@example.test/","https://example.test/?password=abc","file:///tmp"] {assert!(target(url,"").is_err())}
@@ -627,16 +635,16 @@ mod tests {
     #[test] fn canonical_and_legacy_scopes(){
         let root="https://example.test/nc/remote.php/dav/files/tim/";
         let books="https://example.test/nc/remote.php/dav/files/tim/Books/";
-        let canonical="https://example.test/nc/remote.php/dav/files/tim/MangoReader/devices/";
+        let canonical="https://example.test/nc/remote.php/dav/files/tim/Books/Mango%20Reader/devices/";
         assert_eq!(target_scoped(root,"devices",Some("Books"),Scope::Canonical).unwrap().as_str(),canonical);
-        assert_eq!(target("https://example.test/remote.php/dav/files/MangoReader/","devices").unwrap().as_str(),"https://example.test/remote.php/dav/files/MangoReader/MangoReader/devices/");
+        assert_eq!(target("https://example.test/remote.php/dav/files/MangoReader/","devices").unwrap().as_str(),"https://example.test/remote.php/dav/files/MangoReader/Mango%20Reader/devices/");
         assert_eq!(target_scoped(books,"devices",Some("."),Scope::Canonical).unwrap().as_str(),canonical);
-        assert_eq!(target_scoped("https://example.test/nc/remote.php/dav/files/tim/Books/MangoReader/","devices",Some("."),Scope::Canonical).unwrap().as_str(),canonical);
+        assert_eq!(target_scoped("https://example.test/nc/remote.php/dav/files/tim/Books/MangoReader/","devices",Some("."),Scope::Canonical).unwrap().as_str(),"https://example.test/nc/remote.php/dav/files/tim/Books/MangoReader/Mango%20Reader/devices/");
         let legacy="https://example.test/nc/remote.php/dav/files/tim/Books/MangoReader/devices/";
         assert_eq!(target_scoped(books,"devices",Some("."),Scope::LegacyEntry).unwrap().as_str(),legacy);
         assert_eq!(target_scoped(root,"devices",Some("Books"),Scope::LegacySource).unwrap().as_str(),legacy);
         assert_eq!(target_scoped(books,"devices",Some("."),Scope::LegacySource).unwrap().as_str(),legacy);
-        assert_eq!(target_scoped(root,"devices",Some("Books"),Scope::LegacyEntry).unwrap().as_str(),canonical);
+        assert_eq!(target_scoped(root,"devices",Some("Books"),Scope::LegacyEntry).unwrap().as_str(),"https://example.test/nc/remote.php/dav/files/tim/MangoReader/devices/");
         assert_eq!(target_scoped(books,"source-list",Some("."),Scope::Canonical).unwrap().as_str(),books);
         assert_eq!(target_scoped(books,"source/A.pdf",Some("."),Scope::Canonical).unwrap().as_str(),format!("{books}A.pdf"));
         assert!(target_scoped(root,"devices",Some("."),Scope::LegacySource).is_err());
@@ -646,8 +654,8 @@ mod tests {
         assert!(target_scoped("https://example.test/remote.php/dav/files/","devices",None,Scope::Canonical).is_err());
         assert!(target_scoped("https://example.test/remote.php/dav/files/tim%2fother/","devices",None,Scope::Canonical).is_err());
         assert!(Scope::parse(Some("arbitrary")).is_err());
-        assert_eq!(target_scoped("https://example.test/nc/remote.php/webdav/Books/","devices",Some("."),Scope::Canonical).unwrap().as_str(),"https://example.test/nc/remote.php/webdav/MangoReader/devices/");
-        assert_eq!(target_scoped("https://example.test/storage/direct/Books/","devices",Some("."),Scope::Canonical).unwrap().as_str(),"https://example.test/storage/direct/Books/MangoReader/devices/");
+        assert_eq!(target_scoped("https://example.test/nc/remote.php/webdav/Books/","devices",Some("."),Scope::Canonical).unwrap().as_str(),"https://example.test/nc/remote.php/webdav/Books/Mango%20Reader/devices/");
+        assert_eq!(target_scoped("https://example.test/storage/direct/Books/","devices",Some("."),Scope::Canonical).unwrap().as_str(),"https://example.test/storage/direct/Books/Mango%20Reader/devices/");
     }
     #[test] fn routes_methods_and_conditional_guards(){
         let uuid="0a123456-1111-2222-3333-0123456789ab";
@@ -791,8 +799,8 @@ mod tests {
         let id="ab".repeat(32);
         let path=format!("positions/{id}.json");
         let entry="https://fixture.invalid/nc/remote.php/dav/files/tim/Books/";
-        assert_eq!(target_scoped(entry,"positions",Some("."),Scope::Canonical).unwrap().as_str(),"https://fixture.invalid/nc/remote.php/dav/files/tim/MangoReader/positions/");
-        assert_eq!(target_scoped(entry,&path,Some("."),Scope::Canonical).unwrap().as_str(),format!("https://fixture.invalid/nc/remote.php/dav/files/tim/MangoReader/{path}"));
+        assert_eq!(target_scoped(entry,"positions",Some("."),Scope::Canonical).unwrap().as_str(),"https://fixture.invalid/nc/remote.php/dav/files/tim/Books/Mango%20Reader/positions/");
+        assert_eq!(target_scoped(entry,&path,Some("."),Scope::Canonical).unwrap().as_str(),format!("https://fixture.invalid/nc/remote.php/dav/files/tim/Books/Mango%20Reader/{path}"));
         assert_eq!(route(&path).unwrap().0,Route::PositionRecord);
         assert!(target_scoped(entry,"positions",Some("."),Scope::LegacyEntry).is_err());
         assert!(target_scoped(entry,&path,Some("."),Scope::LegacySource).is_err());
@@ -842,6 +850,17 @@ mod tests {
         });
     }
 
+    #[test] fn moved_v18_folder_aliases_and_nested_scope(){
+        let root="https://example.test/remote.php/dav/files/alice/";
+        let f=Some("Книги 2027/Личное");let base=target_with_source(root,"source-list",f).unwrap();
+        for (alias,encoded) in [("MangoReader","MangoReader"),("Mango Reader","Mango%20Reader")] {
+            let from_root=target_named(root,"devices",f,Scope::Canonical,alias).unwrap();
+            let from_direct=target_named(base.as_str(),"devices",Some("."),Scope::Canonical,alias).unwrap();
+            assert_eq!(from_root,from_direct);
+            assert_eq!(from_root.as_str(),format!("{}{encoded}/devices/",base));
+        }
+        assert!(target_named(root,"devices",f,Scope::Canonical,"..").is_err());
+    }
     #[test] fn exact_source_folder_identity_and_no_cross_path(){
         let root="https://fixture.invalid/nc/remote.php/dav/files/tim/";
         let direct="https://fixture.invalid/nc/remote.php/dav/files/tim/Books/";
@@ -894,16 +913,15 @@ mod tests {
         for folder in ["Books/","Books//Nested","Books/..","Books/./Nested","../Other","/Books","Books\\Other","Books:Other"]{
             assert!(target_with_source(root,"source-list",Some(folder)).is_err(),"{folder:?}");
         }
-        // Managed metadata, including progress, stays at the account's
-        // canonical root regardless of the selected source.
+        // Same location via direct/relative URLs; unlike .18 A and B have independent progress.
         let id="ab".repeat(32);let position=format!("positions/{id}.json");
         assert_eq!(target_with_source(root,&position,Some("Books")).unwrap(),target_with_source(direct,&position,Some(".")).unwrap());
-        assert_eq!(target_with_source(root,&position,Some("Other")).unwrap(),target_with_source(root,&position,Some("Books")).unwrap());
+        assert_ne!(target_with_source(root,&position,Some("Other")).unwrap(),target_with_source(root,&position,Some("Books")).unwrap());
         assert!(target_scoped(root,file_path,Some(folder),Scope::LegacySource).is_err());
         assert!(target_scoped(root,file_path,Some(folder),Scope::LegacyEntry).is_err());
         assert!(target_with_source(root,"source/%2e%2e%2Fsecret.epub",Some(folder)).is_err());
         assert!(target_with_source(root,"source/file%5Csecret.epub",Some(folder)).is_err());
-        assert!(target_with_source(root,"source-list",Some(".")).is_err());
+        assert_eq!(target_with_source(root,"source-list",Some(".")).unwrap().as_str(),root);
         // A DELETE preflight must not accept another folder even when name
         // and validator match; percent escape aliases of this exact path work.
         let escaped_href=f1.path().replace('&',"&amp;");

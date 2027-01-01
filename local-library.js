@@ -14,7 +14,9 @@ export async function activeLibraryName(){
 // The permanent owner marker is kept in an independent IDB registry, not merely
 // localStorage: clearing browser preferences must not reassign the legacy library.
 function historicalAccounts(){try{return Object.keys(localStorage).map(k=>/^readerDavDevice:([a-f0-9]{64})$/.exec(k)?.[1]).filter(Boolean)}catch{return []}}
-export async function profileName(key,{legacyKey,existing=false}={}){
+export async function profileName(key,{legacyKey,existing=false,folderScoped=false,localOnly=false}={}){
+ if(localOnly)return BASE;
+ if(folderScoped&&KEY.test(key||''))return 'mango-reader-account-'+key;
  if(!KEY.test(key||''))throw Error('Некорректный ключ аккаунта');
  // Before the new device key is recorded, capture old account fingerprints.
  // When an old version was already disconnected, a new unrelated account must

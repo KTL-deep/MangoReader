@@ -1,0 +1,15 @@
+/* Suppress UA glow, bounce, pull-to-reload and horizontal overscroll navigation.
+   The reader's own pagination and the Android system back gesture stay native to their surfaces. */
+html,body,#page,.pdf-wrap{overscroll-behavior:none}
+html:has(body.dark){background-color:#17181a}
+#shelf-pull{
+ --reveal:0;position:fixed;inset:0 0 auto;z-index:15;display:flex;align-items:center;justify-content:center;gap:8px;
+ padding:calc(10px + max(env(safe-area-inset-top,0px),var(--android-safe-top,0px))) 12px 10px;
+ background:var(--bg);color:var(--fg);font:500 13px/1.35 Inter,system-ui,sans-serif;
+ border-bottom:1px solid var(--rule);pointer-events:none;user-select:none;
+ transform:translateY(calc((var(--reveal) - 1)*100%));opacity:clamp(0,calc(var(--reveal)*1.4),1);
+}
+#shelf-pull[hidden],body.reading #shelf-pull,body:has(dialog[open]) #shelf-pull{display:none}
+#shelf-pull i{width:14px;height:14px;box-sizing:border-box;border:2px solid var(--rule);border-top-color:var(--accent-ink);border-radius:50%;transform:rotate(calc(var(--reveal)*240deg))}
+#shelf-pull[data-phase=error] i{display:none}
+@media(prefers-reduced-motion:no-preference){#shelf-pull[data-phase=busy] i{animation:shelf-pull-spin .8s linear infinite}@keyframes shelf-pull-spin{to{transform:rotate(600deg)}}}

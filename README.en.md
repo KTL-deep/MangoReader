@@ -36,6 +36,8 @@ Reader checks the official GitHub release roughly five seconds after launch and 
 - **Android:** the OS shows its normal installation confirmation; grant permission to install from this source if needed. The APK must retain the same signing identity.
 - **Windows Setup:** opens the regular installer, not a forced silent installation.
 - **Windows Portable:** saves the verified new EXE, closes the app and opens its folder for you to launch the new version manually.
+Pull down from the top of the library on touch screens to sync. To start over, use the book card’s “…” menu and confirm Reset reading progress; quotes and bookmarks are kept.
+
 
 ## Features
 
@@ -90,9 +92,9 @@ Mango Reader works locally without cloud setup. Use your own Nextcloud/WebDAV ov
 3. Choose **Check address** to validate HTTPS without sending your password.
 4. Choose the books folder relative to that URL (e.g. `Books/Reading`) and connect. If the URL already points to a separate folder, use `.`.
 
-**The selected folder controls the visible library.** Only supported ordinary files directly inside this folder appear once verified. Subfolders are not scanned. To add books to a connected library, place the files in the chosen folder using Nextcloud. Switching folders changes what is visible; identical book content keeps its shared reading state.
+**The selected folder controls the visible library.** Only supported ordinary files directly inside this folder appear once verified. Subfolders are not scanned. To add books to a connected library, place the files in the chosen folder using Nextcloud. Each folder keeps its own reading history, even for identical copies. Select the same folder on each device to resume.
 
-A separate managed `MangoReader` directory at the account root stores sync data and managed copies. Books are identified by SHA-256; ETags avoid unnecessary re-downloads. Different accounts have separate local libraries.
+The managed `Mango Reader` directory is inside the selected book folder. An existing `MangoReader` folder moved there from 0.1.18 is reused without renaming. If both exist, `Mango Reader` takes precedence. There is no automatic migration: close older clients and move the old folder before connecting the updated Reader. Books are identified by SHA-256; ETags avoid unnecessary re-downloads. Different accounts have separate local libraries.
 
 **Reading position** is saved locally during navigation and synced through a dedicated position channel. The app checks the position on open and sends changes during reading, on exit or when connectivity returns. Returning from another app checks the open book position or immediately refreshes the library. If a newer remote position arrives too late to apply safely, the reader suggests reopening the book. Offline reading remains available from saved data; abrupt OS termination cannot guarantee a completed network upload, so unacknowledged positions retry on reconnect.
 
