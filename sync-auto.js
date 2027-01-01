@@ -8,17 +8,15 @@ import {cleanBook as clean,mergeBook,reviseQuote} from './sync-merge.js';
 export {mergeBook,reviseQuote};
 // v2 manifests are committed through one conditional index per device. Immutable shards
 // coexist with v1 snapshots in devices/; old clients ignore v2 filenames.
-const MAX_FILE=128_000_000, MAX_META=8_000_000, SHARD_BYTES=4_000_000, SHARD_ROWS=500, MAX_DEVICE_META=64_000_000, MAX_ROWS=20_000, HEX=/^[a-f0-9]{64}$/, DEVICE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const MAX_META=8_000_000, SHARD_BYTES=4_000_000, SHARD_ROWS=500, MAX_DEVICE_META=64_000_000, MAX_ROWS=20_000, HEX=/^[a-f0-9]{64}$/, DEVICE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const enc=new TextEncoder(),dec=new TextDecoder('utf-8',{fatal:true});
 const str=(v,max=1000)=>{if(typeof v!=='string')return '';if(v.length>max)throw Error('Поле синхронизации превышает допустимый размер');return v};
 const digest=async b=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].map(x=>x.toString(16).padStart(2,'0')).join('');
 const strongTag=t=>typeof t==='string'&&/^"[^"\r\n]*"$/.test(t)&&t.length<=512;
-const fileLimit=m=>String(m.ext).toLowerCase()==='pdf'||/\.pdf$/i.test(m.fileName||'')?MAX_FILE:64_000_000;
 const stringify=v=>JSON.stringify(v);
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
-const proofs=new WeakMap(),manifests=new WeakMap();
+const manifests=new WeakMap();
 function metadataCache(store){let m=manifests.get(store);if(!m){m=new Map();manifests.set(store,m)}return m}
-function proofFor(store){let p=proofs.get(store);if(!p){p=new Map();proofs.set(store,p)}return p}
 function bytesTo64(x){let s='';for(let i=0;i<x.length;i+=0x8000)s+=String.fromCharCode(...x.subarray(i,i+0x8000));return btoa(s)}
 function base64ToBytes(x){return Uint8Array.from(atob(x),c=>c.charCodeAt(0))}
 function check(r,allowed,step){if(!allowed.includes(r.status)){
@@ -43,7 +41,6 @@ function leaves(r){
  }return out
 }
 function deviceIds(list){let ids=new Set();for(let name of list.keys()){let id=name.endsWith('.v2.json')?name.slice(0,-8):name.endsWith('.json')?name.slice(0,-5):'';if(DEVICE.test(id))ids.add(id)}return [...ids].sort()}
-function bookNames(r){return new Map([...leaves(r)].filter(([leaf])=>leaf.endsWith('.bin')&&HEX.test(leaf.slice(0,-4))))}
 async function ensure(request,path){let found=await request('PROPFIND',path);if(found.status===207)return found;if(found.status!==404)check(found,[207],'папка');let made=await request('MKCOL',path);check(made,[201,200,204,405],'создание папки');return check(await request('PROPFIND',path),[207],'папка')}
 const locate=(device,version)=>'devices/'+device+(version===2?'.v2.json':'.json'),shardPath=(device,h)=>'devices/'+device+'.'+h+'.json';
 function scoped(request,scope){return (method,path,data,opt={})=>request(method,path,data,{...opt,scope})}
@@ -135,9 +132,10 @@ async function publishCatalog({request,device,records,ownState,list,errors,warni
 }
 function syncMessage(r){
  if(!r||!r.sources)return 'Синхронизировано';
- const s=r.sources,parts=['Книг в библиотеке: '+r.localCount+'.','Получено: '+(r.downloaded+s.imported+s.repaired)+'; отправлено: '+r.uploaded+'.','Файлы в папке «'+(r.sourceFolder==='.'?'указанный адрес':r.sourceFolder||'MangoReader')+'»: '+s.found+'.'];
- if(r.repaired)parts.push('Восстановлено копий: '+r.repaired+'.');if(s.restored)parts.push('Возвращено существующих книг: '+s.restored+'.');if(s.hidden)parts.push('Удалённых из папки: '+s.hidden+'.');if(s.complete===false)parts.push('Список папки получен неполностью; книги не скрываются.');if(s.absencePending)parts.push('Проверяется отсутствие файлов: '+s.absencePending+'.');if(r.legacyFound)parts.push('Проверена история из прежней папки.');if(s.existing)parts.push('Уже есть '+s.existing+'.');if(s.deleted)parts.push('Удалённых ранее: '+s.deleted+'.');if(s.pending)parts.push('Осталось получить '+s.pending+'.');if(s.oversized)parts.push('Слишком больших: '+s.oversized+'.');if(s.invalid)parts.push('Не читаются: '+s.invalid+'.');
- if(!r.localCount&&!s.found&&!r.errors.length)parts.push('Нет книг или снимков. Поместите книги прямо в выбранную папку, без вложенных каталогов.');
+ if(!r.importedSources){const parts=['Данные чтения синхронизированы.','Книг на устройстве: '+r.localCount+'.'];if(!r.localCount&&!r.errors.length)parts.push('Чтобы загрузить книги, нажмите «Импорт книг».');if(r.errors.length)parts[0]='Не удалось полностью синхронизировать данные.';const details=[...r.errors,...(r.warnings||[])].slice(0,2);if(details.length)parts.push(details.join(' ').slice(0,320));return parts.join(' ')}
+ const s=r.sources,parts=['Книг на устройстве: '+r.localCount+'.','Импортировано: '+(s.imported+s.repaired+s.restored)+'.','Файлов в выбранной папке: '+s.found+'.'];
+ if(s.hidden)parts.push('Скрыто отсутствующих в папке: '+s.hidden+'.');if(!s.complete)parts.push('Не подтверждён полный список папки; ранее загруженные книги сохранены.');if(s.absencePending)parts.push('Требуется проверка отсутствующих файлов: '+s.absencePending+'.');if(s.existing)parts.push('Без изменений: '+s.existing+'.');if(s.pending)parts.push('Осталось получить '+s.pending+'.');if(s.oversized)parts.push('Слишком больших: '+s.oversized+'.');if(s.invalid)parts.push('Не читаются: '+s.invalid+'.');
+ if(!r.localCount&&!s.found&&!r.errors.length)parts.push('Нет книг. Поместите файлы прямо в выбранную папку и повторите импорт.');
  const details=[...r.errors,...(r.warnings||[]),...s.warnings].slice(0,2);if(details.length)parts.push(details.join(' ').slice(0,320));
  return parts.join(' ')
 }
@@ -147,7 +145,7 @@ export async function syncLibrary({request,store,device,onStatus=()=>{},canMerge
  const inScope=m=>!m?.deletedAt&&(!strictScope||m?.sourcePresence?.[scopeKey]===true);
  const hasSourceHistory=m=>!!m?.sourcePresence&&Object.values(m.sourcePresence).some(v=>typeof v==='boolean');
  let errors=[],diagnostics=[],warnings=[],conflicts=0,uploaded=0,downloaded=0,repaired=0,sources=emptySourceSummary();
- onStatus('Проверка соединения…');let root=await ensure(request,''),booksListing=await ensure(request,'books'),devicesListing=await ensure(request,'devices');
+ onStatus('Синхронизация данных чтения…');await ensure(request,'');let devicesListing=await ensure(request,'devices');
  let canonical=await readCatalog({request,device,listing:devicesListing,errors:diagnostics,own:true,cache:metadataCache(store)});
  let remote=[...canonical.incoming],legacyFound=0;
  for(const scope of legacyScopes){
@@ -156,99 +154,45 @@ export async function syncLibrary({request,store,device,onStatus=()=>{},canMerge
    check(listed,[207],'прежняя папка');let history=await readCatalog({request:rq,device,listing:listed,errors:diagnostics,scope,cache:metadataCache(store)});remote.push(...history.incoming);legacyFound+=history.incoming.length
   }catch(e){diagnostics.push('Не удалось проверить прежнюю папку: '+(e.message||String(e)).slice(0,130))}
  }
- const proof=proofFor(store),cloud=bookNames(booksListing),incoming=new Map(),origins=new Map();
- for(const {record:r,scope} of remote){
-  let o=origins.get(r.id)||new Set();o.add(scope);origins.set(r.id,o);
+ const incoming=new Map();
+ for(const {record:r} of remote){
   let prev=incoming.get(r.id);if(!prev)incoming.set(r.id,r);else{let merged=await mergeBook(prev,r);incoming.set(r.id,merged.book);conflicts+=merged.conflicts}
  }
- let catalog=new Map((await store.all()).map(m=>[m.id,m]));
- const exact=async id=>store.get?store.get(id):catalog.get(id);
- const readBlob=async(id,preferred=[],limit=MAX_FILE)=>{
-  let seen=new Set(),last='Книга отсутствует в облаке';for(const scope of ['canonical',...preferred]){
-   if(seen.has(scope))continue;seen.add(scope);
-   try{let rq=scope==='canonical'?request:scoped(request,scope),r=check(await rq('GET','books/'+id+'.bin',undefined,{maxBytes:limit}),[200],'книга');
-    if(r.body.length>limit||await digest(r.body)!==id){last='Контрольная сумма книги не совпала';continue}
-    if(scope==='canonical'&&strongTag(r.etag))proof.set(id,r.etag);
-    return {r,scope}
-   }catch(e){last=e.message||String(e)}
-  }throw Error(last)
- };
- const validFile=async(f,id,limit)=>!!f&&f.size<=limit&&await digest(await f.arrayBuffer())===id;
- const makeFile=(m,bytes)=>{let filename=(m.fileName||m.title||'Книга').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,240);if(!/\.(epub|fb2|fb2\.zip|pdf|txt|cbz|html|htm)$/i.test(filename)){let ext=String(m.ext||'').toLowerCase();if(!/^(epub|fb2|fb2\.zip|pdf|txt|cbz|html|htm)$/.test(ext))throw Error('Неподдерживаемый файл');filename+='.'+ext}return new File([bytes],filename,{type:'application/octet-stream'})};
+ // No binary files or source listings are consulted by automatic data sync.
+ // Keep metadata for not-yet-imported books; membership is a local scanner fact.
  for(const r of incoming.values()){
-  onStatus('Получение книг и цитат…');if(!guard())throw Error('Синхронизация отменена');if(!canMerge(r.id))continue;
-  let old=await exact(r.id),m=old?(await mergeBook(old,r)).book:r;
-  if(!guard()||!canMerge(r.id))continue;
-  if(m.deletedAt){await store.put(m);catalog.set(m.id,m);continue}
-  // The account catalog shares metadata, not visible folder membership.
-  // Keep remote positions/quotes without downloading unrelated managed
-  // binaries. A verified file in the selected source attaches to this same
-  // hash when scanned; existing proven local members can still repair.
-  if(strictScope&&!inScope(old)){
-   await store.put(m);catalog.set(m.id,m);continue
-  }
-  try{
-   let local=old&&!old.deletedAt?await store.file(r.id):null;
-   if(local&&await validFile(local,r.id,fileLimit(m))){if(guard()&&canMerge(r.id)){await store.put(m);catalog.set(m.id,m)}continue}
-   let {r:got}=await readBlob(r.id,origins.get(r.id)||[],fileLimit(m));
-   if(!guard()||!canMerge(r.id))continue;let f=makeFile(m,got.body);await store.add({...m,fileName:f.name},f);catalog.set(m.id,m);downloaded++;if(local)repaired++;
-  }catch(e){errors.push('Книга «'+String(r.title||r.id.slice(0,8)).slice(0,70)+'»: '+(e.message||String(e)).slice(0,100))}
+  if(!guard())throw Error('Синхронизация отменена');
+  if(canMerge(r.id)){const old=store.get?await store.get(r.id):(await store.all()).find(m=>m.id===r.id);const value=old?(await mergeBook(old,r)).book:r;if(guard()&&canMerge(r.id))await store.put(value)}
  }
  if(importSource){
-  let listing=root;if(strictScope||sourceFolder!=='MangoReader'||legacyScopes.length){try{listing=check(await request('PROPFIND','source-list'),[207],'папка книг')}catch(e){sources.errors.push('Папка книг «'+sourceFolder+'» недоступна: '+(e.message||String(e)).slice(0,160));listing=null}}
-  if(listing){
-   sources=await scanDirectBooks({listing,request,store,device,sourceFolder,sourceScope,importSource,guard,canMerge,onStatus,force:forceSources});
-   if(sourceScope&&!sources.complete)sources.errors.push('Не удалось подтвердить полный список исходной папки; существующие записи не удаляются.');
-   if(sources.invalid&&!sources.errors.length)sources.errors.push('Не удалось прочитать книг: '+sources.invalid+'. '+(sources.warnings[0]||'Проверьте формат или повторите синхронизацию.'))
-  }
- }
- // Prior valid own records are kept for books not transferred in this pass.
- const preserved=new Map();
- for(let m of canonical.ownState?.records||[]){const old=preserved.get(m.id);preserved.set(m.id,old?(await mergeBook(old,m)).book:m)}
- const records=new Map(preserved),all=await store.all();
- for(let m of all){
-  if(!guard())throw Error('Синхронизация отменена');onStatus('Сохранение книг в облако…');
-  if(strictScope&&!inScope(m)){
-   // Never silently upload a local/manual book into an unrelated selected
-   // folder or transfer a hidden prior-folder binary. Its shared reading
-   // metadata can still be mirrored if it has verified source history or
-   // already belonged to the account catalog/managed data.
-   if(hasSourceHistory(m)||preserved.has(m.id)||incoming.has(m.id)||cloud.has(m.id+'.bin'))records.set(m.id,clean(m));
-   continue
-  }
-  if(m.deletedAt){records.set(m.id,clean(m));continue}
-  const limit=fileLimit(m);let file=await store.file(m.id);
-  if(!file||file.size>limit){errors.push('Пропущен файл '+m.title+' (лимит или отсутствует)');continue}
+  // One explicit action handles multiple bounded download batches. Re-list
+  // with fresh validators at each batch; do not endlessly retry bad files.
+  const totals={imported:0,repaired:0,restored:0,hidden:0,attempted:0,bytesTransferred:0};
   try{
-   if(!await validFile(file,m.id,limit)){
-    if(!canMerge(m.id))throw Error('Локальная копия повреждена; закройте книгу для восстановления');
-    let {r:got}=await readBlob(m.id,origins.get(m.id)||[],limit);file=makeFile(m,got.body);await store.add(m,file);repaired++
+   for(let round=0;round<256;round++){
+    if(!guard())throw Error('Импорт отменён');
+    const listing=check(await request('PROPFIND','source-list'),[207],'папка книг');
+    sources=await scanDirectBooks({listing,request,store,device,sourceFolder,sourceScope,importSource,guard,canMerge,onStatus,force:round===0&&forceSources});
+    for(const key of Object.keys(totals))totals[key]+=sources[key]||0;
+    if(!sources.complete&&strictScope||sources.failed||sources.invalid||!sources.readyPending&&!sources.absencePending||!sources.attempted&&!sources.absenceChecked)break
    }
-   const path='books/'+m.id+'.bin';let bytes=null,etag=cloud.get(m.id+'.bin');
-   const localBytes=async()=>bytes||(bytes=new Uint8Array(await file.arrayBuffer()));
-   if(!cloud.has(m.id+'.bin')){
-    let put=await request('PUT',path,await localBytes(),{immutable:true});
-    if(put.status!==412){check(put,[201,200,204],'загрузка книги');uploaded++;if(strongTag(put.etag))proof.set(m.id,put.etag);cloud.set(m.id+'.bin',put.etag||null)}
-    else etag=null
-   }
-   if(!proof.has(m.id)||!strongTag(etag)||proof.get(m.id)!==etag){
-    let got=await request('GET',path,undefined,{maxBytes:limit});
-    if(got.status===404){let put=await request('PUT',path,await localBytes(),{immutable:true});if(put.status!==412){check(put,[201,200,204],'восстановление книги');repaired++}got=check(await request('GET',path,undefined,{maxBytes:limit}),[200],'проверка книги')}
-    check(got,[200],'проверка книги');
-    if(await digest(got.body)!==m.id){
-     if(!strongTag(got.etag))throw Error('Облачная копия повреждена, сервер не предоставил ETag');
-     check(await request('PUT',path,await localBytes(),{etag:got.etag}),[201,200,204],'восстановление книги');repaired++;
-     got=check(await request('GET',path,undefined,{maxBytes:limit}),[200],'проверка восстановления');if(await digest(got.body)!==m.id)throw Error('Не совпала контрольная сумма восстановленной книги')
-    }
-    if(strongTag(got.etag))proof.set(m.id,got.etag)
-   }
-   records.set(m.id,{...clean(m),fileName:file.name||m.fileName||m.title+'.'+m.ext})
-  }catch(e){errors.push('Книга «'+String(m.title||m.id.slice(0,8)).slice(0,70)+'»: '+(e.message||String(e)).slice(0,100))}
+   Object.assign(sources,totals);
+   if(strictScope&&!sources.complete)sources.errors.push('Не удалось подтвердить полный список исходной папки; существующие записи не удаляются.');
+   if(sources.invalid&&!sources.errors.length)sources.errors.push('Не удалось прочитать книг: '+sources.invalid+'. '+(sources.warnings[0]||'Проверьте формат или повторите импорт.'))
+  }catch(e){if(!guard())throw e;Object.assign(sources,totals);sources.errors.push('Импорт книг не завершён: '+(e.message||String(e)).slice(0,180))}
+ }
+ // Publish only data. Prior own records and local reading history remain
+ // recoverable even for removed or not-yet-imported sources.
+ const records=new Map();
+ for(let m of canonical.ownState?.records||[]){const old=records.get(m.id);records.set(m.id,old?(await mergeBook(old,m)).book:m)}
+ for(let m of await store.all()){
+  if(!guard())throw Error('Синхронизация отменена');
+  if(!strictScope||inScope(m)||hasSourceHistory(m)||records.has(m.id))records.set(m.id,clean(m))
  }
  // Commit the valid subset plus every recoverable prior own record; never publish
  // an empty/diminished snapshot solely because another item failed in this pass.
  await publishCatalog({request,device,records:[...records.values()],ownState:canonical.ownState,list:canonical.list,errors:diagnostics,warnings,guard});
- const result={uploaded,downloaded,repaired,conflicts,sourceFolder,managedErrors:errors,errors:[...errors,...diagnostics,...sources.errors],sources,warnings,localCount:(await store.all()).filter(inScope).length,pending:(sources.readyPending??sources.pending)>0||sources.absencePending>0,legacyFound,committed:canonical.ownState?.validV2!==false,catalogErrors:diagnostics};
+ const result={uploaded,downloaded,repaired,conflicts,sourceFolder,managedErrors:[...errors,...diagnostics],errors:[...errors,...diagnostics,...sources.errors],sources,warnings,localCount:(await store.all()).filter(inScope).length,pending:false,importedSources:!!importSource,legacyFound,committed:canonical.ownState?.validV2!==false,catalogErrors:diagnostics};
  return result
 }
 
@@ -268,13 +212,13 @@ export async function pullLatest({request,store,id,guard=()=>true,canMerge=()=>t
 }
 
 export function createSyncController({run,pull,flushLocal=async()=>{},onState=()=>{},onPending=()=>{},delay=1200,retryBase=2000,retryMax=60000}){
- let binding=null,generation=0,flight=null,pending=false,timer=null,attempt=0,paused=false,forceNext=false,retryHint=0,interactive=false,fullEpoch=0,flightForce=false;
+ let binding=null,generation=0,flight=null,pending=false,timer=null,attempt=0,paused=false,retryHint=0,interactive=false,fullEpoch=0,flightForce=false;
  function stopTimer(){clearTimeout(timer);timer=null}
  function dirty(value=true){pending=value;if(binding)onPending(binding,value)}
  function adopt(next,{immediate=true}={}){
   // Superseded folder request retains its captured URL and guard, but cannot
   // block the next folder's sync while a native transport request winds down.
-  generation++;binding=next;flight=null;flightForce=false;attempt=0;paused=false;forceNext=false;retryHint=0;stopTimer();
+  generation++;binding=next;flight=null;flightForce=false;attempt=0;paused=false;retryHint=0;stopTimer();
   if(immediate)dirty(!!next);else pending=false;if(pending)schedule(0)
  }
  function schedule(ms=delay){if(!binding||paused||interactive)return;stopTimer();timer=setTimeout(()=>{timer=null;if(flight){dirty();return}if(pending)launch('full')},ms)}
@@ -284,21 +228,21 @@ export function createSyncController({run,pull,flushLocal=async()=>{},onState=()
   value=!!value;if(interactive===value)return;interactive=value;
   if(value){
    stopTimer();fullEpoch++;
-   if(binding&&flight){forceNext||=flightForce;dirty()}
-   if(binding&&pending)onState('idle','Обмен книгами продолжится после выхода из чтения.')
+   if(binding&&flight){dirty()}
+   if(binding&&pending)onState('idle','Синхронизация данных продолжится после выхода из чтения.')
   }else if(binding&&pending&&!paused&&!flight)schedule(0)
  }
- function launch(kind,id,deadline=Infinity){
+ function launch(kind,id,deadline=Infinity,force=false,commandGuard=()=>true){
   if(!binding)return Promise.resolve(false);if(kind==='full'&&interactive){dirty();return Promise.resolve(false)}if(flight)return flight;
-  const g=generation,b=binding,epoch=fullEpoch,guard=()=>generation===g&&binding===b&&Date.now()<deadline&&(kind!=='full'||(!interactive&&epoch===fullEpoch)),force=forceNext;
-  if(kind==='full'){pending=false;forceNext=false;flightForce=force;onPending(b,true)}
+  const g=generation,b=binding,epoch=fullEpoch,guard=()=>generation===g&&binding===b&&Date.now()<deadline&&commandGuard()&&(kind!=='full'||(!interactive&&epoch===fullEpoch));
+  if(kind==='full'){pending=false;flightForce=force;onPending(b,true)}
   const job=Promise.resolve().then(async()=>{
    try{
     if(!guard())return false;if(kind==='full')onState('busy','Синхронизация…');
     let result=kind==='full'?await run(b,guard,{forceSources:force}):await pull(b,id,guard);
     if(!guard()&&kind==='full')return false;
     if(kind==='full'){
-     if(result?.errors?.length){dirty();attempt++;if((result.managedErrors||[]).some(e=>/HTTP 401\b/.test(e)))paused=true;onState('error',result.sources?syncMessage(result)+' Повторим позже.':'Часть книг не синхронизирована. Повторим позже.');return false}
+     if(result?.errors?.length){dirty();attempt++;if((result.managedErrors||[]).some(e=>/HTTP 401\b/.test(e)))paused=true;onState('error',result.sources?syncMessage(result)+(force?' Для продолжения повторите импорт вручную.':' Повторим позже.'):'Часть книг не синхронизирована. Повторим позже.');return false}
      attempt=0;if(result?.pending)dirty();
      if(!pending)onPending(b,false);
      onState('success',syncMessage(result)+(pending?' Остались изменения для отправки.':''))
@@ -308,7 +252,7 @@ export function createSyncController({run,pull,flushLocal=async()=>{},onState=()
     let message=typeof e==='string'?e:e.message||'Нет соединения';retryHint=e?.retryMs||0;if(kind==='full'){
      dirty();attempt++;if(/HTTP (401|403)\b/.test(message)||/Аккаунт синхронизации изменён|доступ к локальной сети|ОС запретила сетевое соединение/i.test(message))paused=true;
      let detail=/HTTP 401\b/.test(message)?'Проверьте пароль приложения Nextcloud.':/HTTP 403\b/.test(message)?'Nextcloud отказал в доступе. Проверьте права на папку.':message;
-     onState('error',detail.slice(0,320)+(paused?' После исправления нажмите «Синхронизировать сейчас».':' Повторим позже.'))
+     onState('error',detail.slice(0,320)+(paused?' После исправления синхронизируйте данные вручную.':' Повторим позже.'))
     }
     return false
    }finally{
@@ -342,11 +286,11 @@ export function createSyncController({run,pull,flushLocal=async()=>{},onState=()
   }finally{clearTimeout(alarm)}
  }
  return {adopt,changed,resume,beforeOpen,flush,setInteractive,isRunning:()=>!!flight,configured:()=>!!binding,
-  stop:()=>adopt(null),syncNow:async({forceSources=false}={})=>{
+  stop:()=>adopt(null),syncNow:async({forceSources=false,commandGuard=()=>true}={})=>{
    if(!binding)return false;paused=false;stopTimer();if(interactive){dirty();return false}
    if(flight&&(!forceSources||flightForce))return flight;
-   const epoch=generation;if(flight){await flight;if(generation!==epoch||!binding||interactive||paused)return false;stopTimer()}
-   forceNext||=forceSources;return launch('full')
+   const epoch=generation;if(flight){await flight;if(generation!==epoch||!binding||interactive||paused||!commandGuard())return false;stopTimer()}
+   if(!commandGuard())return false;return launch('full',null,Infinity,forceSources,commandGuard)
   }}
 }
 function normalizeEndpoint(endpoint){
@@ -395,10 +339,10 @@ async function accountDevice(endpoint,user){let key='readerDavDevice:'+await acc
 export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{},flushLocal=async()=>{},isActive=()=>false,importSource,scopeForStore=()=>null}){
  const host=document.querySelector('.syncnote');if(!host)return {start:async()=>{},resume:()=>{},changed:()=>{},flush:async()=>{},beforeOpen:async()=>({state:'unconfigured'}),bookClosed:async()=>true,setReading:()=>{},deferPosition:()=>{},disconnect:async()=>{}};
  host.replaceChildren();let title=document.createElement('b');title.textContent='Синхронизация';let btn=document.createElement('button');btn.textContent='Nextcloud / WebDAV';host.append(title,btn);
- const dialog=document.createElement('dialog');dialog.id='syncpanel';dialog.innerHTML='<h2>Синхронизация</h2><div class="dav-body"><p class="dav-intro">Книги, закладки, цитаты и место чтения.</p><label>Адрес WebDAV <input id="davurl" type="url" autocomplete="off" placeholder="https://…/remote.php/dav/files/…/"></label><label>Пользователь <input id="davuser" autocomplete="off"></label><label>Пароль приложения <span id="davpassrow"><input id="davpass" type="password" autocomplete="off"></span></label><label>Папка книг <input id="davfolder" autocomplete="off" placeholder="Текущая папка или Книги/Чтение"></label><details class="dav-paths"><summary>Пути на сервере</summary><p id="davlocation"></p></details><p class="sync-disclosure" id="davdisclosure"></p><div id="davdeletions" hidden></div></div><p id="davstatus" role="status" aria-live="polite"></p><p id="davpositionstatus" class="dav-position-status" hidden></p><div class="row dav-footer"><button id="davstart">Подключить</button><button id="davcheck">Проверить адрес</button><button id="davdisconnect" hidden>Отключить</button><button id="davclose">Закрыть</button></div>';
+ const dialog=document.createElement('dialog');dialog.id='syncpanel';dialog.innerHTML='<h2>Синхронизация</h2><div class="dav-body"><p class="dav-intro">Автоматически: место чтения, цитаты, закладки и данные библиотеки. Книги загружаются по кнопке «Импорт книг».</p><label>Адрес WebDAV <input id="davurl" type="url" autocomplete="off" placeholder="https://…/remote.php/dav/files/…/"></label><label>Пользователь <input id="davuser" autocomplete="off"></label><label>Пароль приложения <span id="davpassrow"><input id="davpass" type="password" autocomplete="off"></span></label><label>Папка книг <input id="davfolder" autocomplete="off" placeholder="Текущая папка или Книги/Чтение"></label><details class="dav-paths"><summary>Пути на сервере</summary><p id="davlocation"></p></details><p class="sync-disclosure" id="davdisclosure"></p><div id="davdeletions" hidden></div></div><p id="davstatus" role="status" aria-live="polite"></p><p id="davimportstatus" role="status" aria-live="polite" hidden></p><p id="davpositionstatus" class="dav-position-status" hidden></p><div class="row dav-footer"><button id="davstart">Подключить</button><button id="davimport" hidden>Импорт книг</button><button id="davcheck">Проверить адрес</button><button id="davdisconnect" hidden>Отключить</button><button id="davclose">Закрыть</button></div>';
  // Field wrapper retains its entire label when credentials are already stored.
  const passSpan=dialog.querySelector('#davpassrow'),passLabel=passSpan.parentElement;passSpan.removeAttribute('id');passLabel.id='davpassrow';
- document.body.append(dialog);const $=id=>dialog.querySelector('#'+id),status=$('davstatus');let config=null,secure=true,sessionSecret='',configuring=false,started=false,starting=false,lastScopeKey=localStorage.getItem('readerLastSourceScope')||null,preparingScopeKey=null,initialViewName=null;const preparedDeletes=new Map(),finishedDeletes=new Map(),viewScopes=new Map();
+ document.body.append(dialog);const $=id=>dialog.querySelector('#'+id),status=$('davstatus');let config=null,secure=true,sessionSecret='',configuring=false,importing=false,importEpoch=0,started=false,starting=false,lastScopeKey=localStorage.getItem('readerLastSourceScope')||null,preparingScopeKey=null,initialViewName=null;const preparedDeletes=new Map(),finishedDeletes=new Map(),viewScopes=new Map();
  const scopeStorageKey=name=>'readerScopedView:'+name;
  function activeViewName(){return scopeForStore()||'default'}
  function saveViewScope(scope,name=activeViewName()){
@@ -427,8 +371,8 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
  function paint(fill=true){
   $('davurl').disabled=!!config||configuring;$('davuser').disabled=!!config||configuring;$('davpass').disabled=configuring;
   $('davpassrow').hidden=!!config;$('davdisconnect').hidden=!config&&!sourceScopeKey();$('davdisconnect').disabled=configuring;$('davdisconnect').textContent=config?'Отключить':'Локальная библиотека';$('davstart').disabled=configuring;$('davcheck').disabled=configuring;
-  $('davstart').textContent=config?'Синхронизировать сейчас':'Подключить';
-  $('davdisclosure').textContent=config?(config.stored?'Пароль хранится в защищённом системном хранилище. Показываются только книги из выбранной папки. Смена папки не удаляет книги и историю чтения.':'Пароль хранится только до закрытия приложения. Для автоматической синхронизации при следующем запуске потребуется вход.'):'Показываются только книги из выбранной папки Nextcloud. При смене папки прежние книги и история чтения сохраняются. Вложенные папки не сканируются. Локальный импорт доступен без выбранной папки. Исходные файлы удаляются только после вашего подтверждения.';
+  $('davstart').textContent=config?'Обновить данные':'Подключить';$('davimport').hidden=!config;$('davimport').disabled=configuring&&!importing;$('davimport').textContent=importing?'Отменить импорт':'Импорт книг';
+  $('davdisclosure').textContent=config?(config.stored?'Пароль хранится в защищённом системном хранилище. Показываются только книги из выбранной папки. Смена папки не удаляет книги и историю чтения.':'Пароль хранится только до закрытия приложения. Для автоматической синхронизации при следующем запуске потребуется вход.'):'Показываются только книги из выбранной папки Nextcloud. При смене папки прежние книги и история чтения сохраняются. Вложенные папки не сканируются. Для загрузки файлов используйте «Импорт книг». Локальный импорт доступен без выбранной папки. Исходные файлы удаляются только после вашего подтверждения.';
   $('davfolder').disabled=configuring;
   if(config&&fill){$('davurl').value=config.endpoint;$('davuser').value=config.user;$('davfolder').value=config.sourceFolder}
   showLocation();paintDeletes()
@@ -472,11 +416,11 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
  function deletionFinished(p,result){finishedDeletes.set(p.nonce,result);while(finishedDeletes.size>50)finishedDeletes.delete(finishedDeletes.keys().next().value);paintDeletes();void Promise.resolve(refresh()).catch(()=>{})}
  async function run(c,guard,{forceSources=false}={}){
   const rq=requestFor(c,guard),opts={request:rq,store:c.store||store,config:c,guard,onChange:paintDeletes,onDone:deletionFinished};
-  let before=await processConfirmedDeletes({...opts,phase:'source'});
-  const result=await syncLibrary({request:rq,store:c.store||store,device:c.device,canMerge,guard,importSource,sourceFolder:c.sourceFolder,sourceScope:c.sourceScope,legacyScopes:[],forceSources,onStatus:message=>setStatus('busy',message)});
+  const epoch=importEpoch,active=()=>guard()&&(!forceSources||epoch===importEpoch);let before=await processConfirmedDeletes({...opts,phase:'source'});
+  const result=await syncLibrary({request:rq,store:c.store||store,device:c.device,canMerge,guard:active,importSource:forceSources?importSource:null,sourceFolder:c.sourceFolder,sourceScope:c.sourceScope,legacyScopes:[],forceSources,onStatus:message=>{if(active()){setStatus('busy',message);if(forceSources){const el=$('davimportstatus');el.hidden=false;el.dataset.state='busy';el.textContent=message}}}});
   const outstanding=readDeletes(c);result.errors.push(...before.errors);
-  if(outstanding.length){const blocked=outstanding.filter(p=>p.stage==='blocked').length;result.warnings.push('Ожидающих удалений: '+outstanding.length+(blocked?' (требуют проверки: '+blocked+')':'')+'.');if(outstanding.some(p=>p.stage!=='blocked'&&p.scopeKey===c.sourceScopeKey)&&result.sources.resolved!==false)result.pending=true}
-  if(guard()){await refresh();paintDeletes()}return result
+  if(outstanding.length){const blocked=outstanding.filter(p=>p.stage==='blocked').length;result.warnings.push('Ожидающих удалений: '+outstanding.length+(blocked?' (требуют проверки: '+blocked+')':'')+'.');if(outstanding.some(p=>p.stage!=='blocked'&&p.scopeKey===c.sourceScopeKey))result.pending=true}
+  if(active()){if(forceSources){const el=$('davimportstatus');el.textContent=syncMessage(result)+(result.sources.pending||result.sources.absencePending?' Для остальных нажмите «Импорт книг» ещё раз.':'');el.hidden=false;el.dataset.state=result.errors.length||result.sources.pending||result.sources.absencePending?'error':'success'}await refresh();paintDeletes()}return result
  }
  async function pull(c,id,guard){return pullLatest({request:requestFor(c,guard),store:c.store||store,id,guard,canMerge,legacyScopes:[]})}
  // Per-book status is separate from the catalog status and uses explicit ACKs.
@@ -685,8 +629,8 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
   let inventory=await sourceInventory({device:c.device,sourceScope:c.sourceScope,id});
   if(config!==c)return {id,canDelete:false,note:'Аккаунт изменился.'};
   let links=inventory.links||[];const unique=new Map();for(let link of links){let old=unique.get(link.name);if(old&&old.etag!==link.etag)return {id,canDelete:false,note:'Версии копий изменились; повторите синхронизацию.'};unique.set(link.name,link)}links=[...unique.values()];
-  if(!inventory.complete||!inventory.resolved)return {id,canDelete:false,note:'Сначала выполните полную синхронизацию папки книг, чтобы безопасно определить все её копии.'};
-  if(links.some(l=>!validSourceName(l.name)||!strongDeleteTag(l.etag)))return {id,canDelete:false,note:'Сервер не предоставил безопасную версию файла. Повторите синхронизацию.'};
+  if(!inventory.complete||!inventory.resolved)return {id,canDelete:false,note:'Сначала нажмите «Импорт книг», чтобы безопасно определить все копии книги.'};
+  if(links.some(l=>!validSourceName(l.name)||!strongDeleteTag(l.etag)))return {id,canDelete:false,note:'Сервер не предоставил безопасную версию файла. Повторите импорт книг.'};
   let m=c.store.get?await c.store.get(id):(await c.store.all()).find(x=>x.id===id);
   if(!m||m.deletedAt||m.sourcePresence?.[c.sourceScopeKey]!==true||!links.length)return {id,canDelete:false,note:'Книга не подтверждена в выбранной папке. Обновите список файлов.'};
   let plan={version:2,nonce:crypto.randomUUID(),id,accountKey:c.accountKey,scopeKey:c.sourceScopeKey,kind:'cloud',folder:c.sourceScope,links:links.map(l=>({name:l.name,etag:l.etag,size:l.size,state:'pending'})),managedEtag:null,title:m.title||'Книга',canDelete:true,note:'Будут удалены только перечисленные файлы из выбранной папки Nextcloud. Копии и история чтения в других папках сохранятся. При отсутствии сети удаление будет ожидать подключения; его можно отменить до выполнения.',stage:'source'};
@@ -762,36 +706,35 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
   catch(e){setStatus('error',e?.message||String(e))}
   finally{configuring=false;paint(false)}
  };
+ async function commitFolder(){
+  const folder=normalizeFolder($('davfolder').value,config.endpoint);
+  if(folder===config.sourceFolder)return false;
+  setStatus('busy','Выбираем папку…');
+  const c={...config,sourceFolder:folder,managedProbe:undefined,managedJoined:undefined},old=config;
+  controller.stop();cancelPull();positionOutbox.adopt(null);
+  try{await prepare(c)}catch(e){activate(old);throw e}
+  rememberFolder(c);activate(c,false);$('davimportstatus').hidden=true;await refresh();return true
+ }
+ $('davimport').onclick=async()=>{
+  if(importing){importEpoch++;importing=false;configuring=false;const el=$('davimportstatus');el.hidden=false;el.dataset.state='idle';el.textContent='Импорт остановлен. Уже загруженные книги сохранены.';paint(false);controller.resume();void Promise.resolve(refresh()).catch(()=>{});return}
+  if(configuring||!config)return;
+  configuring=true;const epoch=++importEpoch;paint(false);
+  try{
+   await commitFolder();if(epoch!==importEpoch)return;
+   importing=true;paint(false);const el=$('davimportstatus');el.hidden=false;el.dataset.state='busy';el.textContent='Импорт книг…';
+   positionOutbox.resume();
+   const ok=await controller.syncNow({forceSources:true,commandGuard:()=>epoch===importEpoch});
+   if(epoch===importEpoch&&!ok&&el.dataset.state==='busy'){el.dataset.state='error';el.textContent='Импорт не завершён. Загруженные книги сохранены; повторите импорт при доступной сети.'}
+  }catch(e){if(epoch===importEpoch){const el=$('davimportstatus');el.hidden=false;el.dataset.state='error';el.textContent='Импорт не завершён: '+(e.message||String(e)).slice(0,200)}}
+  finally{if(epoch===importEpoch){importing=false;configuring=false;paint(false)}}
+ };
  $('davstart').onclick=async()=>{
   if(configuring)return;
   if(!native()){setStatus('error','Синхронизация доступна только в установленном приложении.');return}
   if(config){
    configuring=true;paint(false);
-   let switched=false;
-   try{
-    const folder=normalizeFolder($('davfolder').value,config.endpoint);
-    // Clear the previous folder's success/error immediately before the
-    // asynchronous scope hash and repaint, not after them.
-    setStatus('busy',folder!==config.sourceFolder?'Выбираем папку…':'Проверяем HTTPS-адрес…');
-    if(folder!==config.sourceFolder){
-     const c={...config,sourceFolder:folder,managedProbe:undefined,managedJoined:undefined};
-     controller.stop();cancelPull();positionOutbox.adopt(null);const old=config;
-     try{await prepare(c)}catch(e){activate(old);throw e}
-     // Adopting invalidates every old-scope guard before refreshing. The
-     // selected folder is persisted and visible immediately, even offline.
-     rememberFolder(c);activate(c,false);switched=true;
-     await refresh();
-    }
-    if(switched){
-     // The authenticated endpoint did not change. Don't lock the new shelf
-     // behind an anonymous TLS probe (offline / cold mobile TLS can stall).
-     setStatus('busy','Папка выбрана. Синхронизация…');positionOutbox.resume();
-     void controller.syncNow({forceSources:true});
-    }else{
-     setStatus('busy','Проверяем HTTPS-адрес…');await probeAddress(config.endpoint);positionOutbox.resume();
-     void controller.syncNow({forceSources:true});
-    }
-   }catch(e){if(switched)controller.changed();setStatus('error',(switched?'Выбрана новая папка. ':'')+(e.message||String(e)))}
+   try{await commitFolder();setStatus('busy','Синхронизация данных…');positionOutbox.resume();await controller.syncNow()}
+   catch(e){setStatus('error',e.message||String(e))}
    finally{configuring=false;paint(false)}
    return
   }
@@ -803,7 +746,7 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
    let c={endpoint,user,stored:false,secret:password,sourceFolder:folder};
    // Check authentication before switching away from the offline library.
    check(await requestFor(c,()=>configuring&&!config)('PROPFIND',''),[207,404],'проверка доступа');
-   await prepare(c);let result=await run(c,()=>configuring&&!config,{forceSources:true});;
+   await prepare(c);let result=await run(c,()=>configuring&&!config);
    let stored=false;
    try{await invoke('reader_vault_save',{endpoint,user,password});stored=true;secure=true}catch{secure=false}
    if(stored){delete c.secret;c.stored=true;sessionSecret=''}else{sessionSecret=password;delete c.secret}
@@ -817,7 +760,7 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
    controller.stop();if(old)clearPositionCache(old.store||store);cancelPull();positionEvents.clear();positionOutbox.adopt(null);positionNotice.clear();focusBook=null;positionState='idle';positionKind='idle';retryPosition=null;
    try{
     if(old?.stored||!old)await invoke('reader_vault_clear');
-    config=null;await profile(null,{localOnly:true});saveViewScope(null);sessionSecret='';$('davurl').value='';$('davuser').value='';$('davpass').value='';$('davfolder').value='';
+    config=null;$('davimportstatus').hidden=true;await profile(null,{localOnly:true});saveViewScope(null);sessionSecret='';$('davurl').value='';$('davuser').value='';$('davpass').value='';$('davfolder').value='';
     setStatus('idle','Синхронизация отключена. Книги не удалены.');void Promise.resolve(refresh()).catch(()=>{});
    }catch{if(old)activate(old,false);setStatus('error','Не удалось удалить данные входа. Попробуйте ещё раз.')}
    paint()
@@ -825,5 +768,5 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
  $('davdisconnect').onclick=disconnect;paint();
  let poll=setInterval(()=>{if(!document.hidden&&controller.configured())resume()},60000);window.addEventListener('pagehide',()=>{clearInterval(poll)},{once:true});
  function showOpenFallback(id,retry){focusBook=id;showPosition(id,navigator.onLine===false?'offline':'error',{detail:'Открыто сохранённое на устройстве место. Проверьте сеть и повторите синхронизацию.',persistent:true,retry})}
- return {start,resume,changed,refreshShelfNow:()=>config&&!configuring&&!document.hidden ? controller.syncNow({forceSources:true}):Promise.resolve(false),flush,bookClosed,beforeOpen,setReading,deferPosition,showOpenFallback,disconnect,configured:controller.configured,sourceScopeKey,pendingDeletion,prepareDeletion,confirmDeletion,cancelDeletion};
+ return {start,resume,changed,openImportSettings:()=>{if(config&& !dialog.open){btn.click();$('davimport').focus({preventScroll:true});return true}return false},refreshShelfNow:()=>config&&!configuring&&!document.hidden ? controller.syncNow():Promise.resolve(false),flush,bookClosed,beforeOpen,setReading,deferPosition,showOpenFallback,disconnect,configured:controller.configured,sourceScopeKey,pendingDeletion,prepareDeletion,confirmDeletion,cancelDeletion};
 }

@@ -193,7 +193,7 @@ html[data-focus-origin=pointer] #capture #quote:focus{outline:none}
 #syncpanel .dav-footer button{font-size:12px;min-height:38px;padding:7px 10px}
 @media(max-width:600px){
  #syncpanel[open]{
-  position:fixed;top:calc(var(--dav-top,0px) + max(var(--safe-top,0px),8px));bottom:auto;left:50%;right:auto;margin:0;transform:translateX(-50%);
+  position:fixed;top:calc(var(--dav-top,0px) + max(var(--safe-top,0px),8px));bottom:auto;left:0;right:0;margin:0 auto;transform:none;
   max-height:calc(var(--dav-vh,100dvh) - max(var(--safe-top,0px),8px) - max(env(safe-area-inset-bottom,0px),12px));
   width:calc(100vw - 24px);max-width:390px
  }
@@ -313,3 +313,9 @@ header.position-sync-host .brand,header.position-sync-host .top-actions{flex:0 0
 @media(max-width:440px){.shelf-filters .chips{gap:3px}.shelf-filters .chips button{padding-inline:7px}.shelf-filters .select-shell[data-select=group]{flex:0 1 auto}}
 
 #opening-position{max-width:min(23rem,88vw);text-align:center;background:var(--surface);color:var(--fg);border:1px solid var(--rule);border-radius:16px;padding:20px}#opening-message{margin:0 0 14px}#opening-cancel{min-height:40px;padding:6px 16px;border:0;border-radius:20px;background:var(--bg);color:var(--fg)}
+
+/* Separate metadata refresh and user-initiated book import. */
+#syncpanel #davimport:not(:disabled){background:color-mix(in srgb,var(--accent) 15%,var(--surface));border-color:color-mix(in srgb,var(--accent) 48%,var(--rule));color:var(--fg)}
+#syncpanel #davimportstatus{flex:none;min-height:0;max-height:76px;overflow:auto;overflow-wrap:anywhere;margin:0;padding:4px 0}
+#syncpanel #davimportstatus[hidden]{display:none}
+#syncpanel #davimportstatus[data-state=busy]{color:var(--accent-ink)}

@@ -13,7 +13,7 @@ import {setFilter,matches,tagsOf,tagChips,key as tagKey} from './tags.js';import
 const $=id=>document.getElementById(id),el=(tag,s)=>Object.assign(document.createElement(tag),{textContent:s}),on=(id,fn)=>$(id).onclick=fn,msg=s=>{$('msg').textContent=s;let el=$('library-msg');if(el){el.textContent=s;el.hidden=!s}};
 let pdfSearchSeq=0,openingBook=false,positionIntent=false,autoStartPromise=null;let db,book,meta,idx=0,gen=0,selected,opening=0,prefs={};try{prefs=JSON.parse(localStorage.getItem('prefs')||'{}')}catch{}
 let fontDb,localStore,profileSwitching=false,lastClosedBook=null,readingSession=null,renderedShelfScope,renderedShelfDb,editBinding=null;
-const IMPORT_SCOPE_MESSAGE='Добавьте файл непосредственно в выбранную папку Nextcloud и синхронизируйте. Локальный импорт доступен без выбранной папки.';
+const IMPORT_SCOPE_MESSAGE='Добавьте файл в выбранную папку Nextcloud. В настройках синхронизации нажмите «Импорт книг». Локальный импорт доступен без выбранной папки.';
 const currentScope=()=>autoSync.sourceScopeKey?.()||null;
 function clearShelf(){ $('catalog').replaceChildren();$('continue').replaceChildren();$('continue').hidden=true;$('shelfcount').textContent='0'; }
 function currentBinding(b){return !!b&&db===b.db&&localStore===b.store&&currentScope()===b.scope&&!profileSwitching;}
@@ -66,7 +66,7 @@ if(renderedShelfDb!==binding.db||renderedShelfScope!==binding.scope){
  editTarget=deleteTarget=editBinding=null;for(const id of ['resetprogressconfirm','bookinfo','deleteconfirm'])if($(id)?.open)$(id).close();
  $('group').value='';$('search').value='';for(const chip of document.querySelectorAll('.chips button'))chip.classList.toggle('sel',!chip.dataset.state);
 }
-$('importbtn').setAttribute('aria-label',binding.scope?'Как добавить книгу в папку Nextcloud':'Добавить книгу');$('importbtn').title=binding.scope?IMPORT_SCOPE_MESSAGE:'Добавить книгу';
+$('importbtn').setAttribute('aria-label',binding.scope?'Импорт книг из Nextcloud':'Добавить книгу');$('importbtn').title=binding.scope?IMPORT_SCOPE_MESSAGE:'Добавить книгу';
 let all=(await binding.store.all()).filter(m=>sourceVisible(m,binding.scope));
 // In explicit local mode show real cached/local files, not metadata-only
 // account catalog rows retained solely to merge future source imports.
@@ -74,9 +74,9 @@ if(!binding.scope){const files=new Set(await binding.store.fileIds());all=all.fi
 if(libSeq!==opening||db!==binding.db||currentScope()!==binding.scope)return;cancelPagination();resetExitBack();gen++;pdfSearchSeq++;document.body.classList.remove('reading','chrome-open','spread-mode','scroll-mode','two-pages');window.speechSynthesis?.cancel();book?.dispose?.();book?.pdf?.destroy();book=meta=null;document.body.classList.remove('focused');$('reader').hidden=true;$('page').replaceChildren();pageRevision++;if(globalThis.CSS?.highlights)CSS.highlights.delete('mango-pdf-quotes');$('capture').hidden=true;$('library').hidden=false;setFilter($('group'),all);let q=$('search').value.toLocaleLowerCase();let state=document.querySelector('.chips .sel')?.dataset.state||'';let filtered=shelfSort.sort(all.filter(x=>matchesReadingFilter(x,state)&&matches(x,$('group').value)&&(x.title+' '+x.author+' '+(x.tags||[]).join(' ')).toLocaleLowerCase().includes(q)));let take=async m=>{if(openingBook||leavingReader||!currentBinding(binding))return;try{
  const latest=await binding.store.get(m.id);if(!currentBinding(binding)||!sourceVisible(latest,binding.scope))return;
  const file=await binding.store.file(m.id);if(!currentBinding(binding)||!sourceVisible(await binding.store.get(m.id),binding.scope)||!currentBinding(binding))return;
- if(!file){msg(binding.scope?'Файл книги ещё не загружен. Синхронизируйте выбранную папку Nextcloud.':'Локальный файл книги недоступен.');return}
+ if(!file){msg(binding.scope?'Файл книги ещё не загружен. В настройках синхронизации нажмите «Импорт книг».':'Локальный файл книги недоступен.');return}
  await open(file,latest,binding)
-}catch(e){msg(e.message)}};paintShelf({all,filtered,showContinue:state!=='Отложено',open:take,edit:m=>{if(currentBinding(binding))return editInfo(m,binding)}});if(!all.length&&binding.scope)$('catalog').querySelector('.empty').textContent='В выбранной папке Nextcloud нет подтверждённых книг. Добавьте книги в эту папку и синхронизируйте.';decoratePending(all,filtered);if(returning){window.scrollTo(0,libraryScroll);animateScreen($('library'),-1)}else window.scrollTo(0,existingScroll)}
+}catch(e){msg(e.message)}};paintShelf({all,filtered,showContinue:state!=='Отложено',open:take,edit:m=>{if(currentBinding(binding))return editInfo(m,binding)}});if(!all.length&&binding.scope)$('catalog').querySelector('.empty').textContent='Книги из этой папки ещё не загружены. Нажмите «Импорт книг» в настройках синхронизации.';decoratePending(all,filtered);if(returning){window.scrollTo(0,libraryScroll);animateScreen($('library'),-1)}else window.scrollTo(0,existingScroll)}
 function deadlineWait(p,deadline){
  let timer;const left=Math.max(0,deadline-Date.now());if(!left)return Promise.resolve(false);
  return Promise.race([Promise.resolve(p).catch(()=>false),new Promise(r=>{timer=setTimeout(()=>r(false),left)})]).finally(()=>clearTimeout(timer))
@@ -323,7 +323,7 @@ function paintDeletePlan(target){
  if(plan.folder){$('deletefolder').hidden=false;$('deletefolder').textContent='Папка: '+plan.folder}
  const links=Array.isArray(plan.links)?plan.links:[];
  if(links.length){for(const link of links){let item=el('li',String(link.name||''));if(Number.isFinite(link.size))item.title=String(link.size)+' байт';$('deletepaths').append(item)}$('deletepaths').hidden=false}
- if(!deletePlanAllowed(plan)&&!plan.note)$('deletewarning').textContent='Не удалось подтвердить точные файлы. Сначала выполните синхронизацию.';
+ if(!deletePlanAllowed(plan)&&!plan.note)$('deletewarning').textContent='Не удалось подтвердить точные файлы. Сначала выполните импорт книг.';
  if(target.error)$('deletewarning').textContent=target.error;
  $('confirmdelete').disabled=deleteBusy||!!pending||!deletePlanAllowed(plan)||!!target.error;
 }
@@ -673,7 +673,7 @@ if(window.__TAURI_INTERNALS__&&!mobileReader()){
   })
  }).catch(()=>{})
 }
-on('importbtn',()=>{if(currentScope()){msg(IMPORT_SCOPE_MESSAGE);return}$('file').click()});on('searchtoggle',()=>{$('searchbar').hidden=!$('searchbar').hidden;if(!$('searchbar').hidden)$('search').focus();else{$('search').value='';library()}});document.querySelector('.chips').onclick=e=>{let b=e.target.closest('button');if(!b)return;for(let x of document.querySelectorAll('.chips button'))x.classList.toggle('sel',x===b);library()};$('uitheme').addEventListener('change',()=>document.querySelector('.headmore').open=false);
+on('importbtn',()=>{if(currentScope()){if(!autoSync.openImportSettings?.())msg(IMPORT_SCOPE_MESSAGE);return}$('file').click()});on('searchtoggle',()=>{$('searchbar').hidden=!$('searchbar').hidden;if(!$('searchbar').hidden)$('search').focus();else{$('search').value='';library()}});document.querySelector('.chips').onclick=e=>{let b=e.target.closest('button');if(!b)return;for(let x of document.querySelectorAll('.chips button'))x.classList.toggle('sel',x===b);library()};$('uitheme').addEventListener('change',()=>document.querySelector('.headmore').open=false);
 function setupWeights(){if(!book||book.pdf)return;let sum=0;book.weights=book.chap.map(c=>{let base=sum,ends=[0];for(let b of c.p){let size=typeof b==='string'?b.length:(b.text?.length||1);sum+=Math.max(1,size);ends.push(sum-base)}return{base,ends}});book.weightTotal=sum}
 function progressAt(ch,a){if(!book||book.pdf)return 0;let w=book.weights?.[ch];if(!w)return 0;return Math.min(99,Math.max(0,Math.floor(100*(w.base+(w.ends[a?.p||0]||0)+(a?.c||0))/Math.max(1,book.weightTotal))))}
 
