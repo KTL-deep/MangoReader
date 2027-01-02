@@ -24,7 +24,7 @@ const target=books[5],name='Архитектура';
 check(collectionNames(books.slice(0,6)).filter(x=>x.toLowerCase()==='архитектура').length===1,'dedup existing case/space variants without modifying books');
 check(resolveCollection('  АРХИТЕКТУРА ',collectionNames(books))===name&&resolveCollection(' Новая ',[])==='Новая','canonical existing spelling, trim new name');
 check(matchingCollections('АРХИ',collectionNames(books)).length===3&&matchingCollections('исследования',collectionNames(books))[0]==='Городские исследования','case-insensitive substring and prefix suggestions');
-const dir=path.resolve(process.env.READER_QA_DIST||'dist'),modules=new Set(['local-library.js','sync-merge.js','reading-progress.js']);
+const dir=path.resolve(process.env.READER_QA_DIST||'dist'),modules=new Set(['local-library.js','sync-merge.js','reading-progress.js','pdf-anchors.js']);
 const server=createServer(async(req,res)=>{try{
  const u=new URL(req.url,'http://localhost');if(u.pathname==='/seed')return res.setHeader('content-type','text/html').end('<!doctype html><meta charset="utf-8">');
  const name=u.pathname.split('/').pop(),file=u.pathname.startsWith('/qa/')&&modules.has(name)?path.resolve(name):path.resolve(dir,'.'+(u.pathname==='/'?'/index.html':u.pathname));

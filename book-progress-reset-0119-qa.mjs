@@ -4,7 +4,7 @@ import {positionProjection,mergePositionProjections,projectPositionIntoBook,posi
 import {createPositionOutbox} from './position-outbox.js';
 const dist=path.resolve(process.env.READER_QA_DIST||'dist'),id='a'.repeat(64),state='Отложено';
 const fixture={id,title:'Синтетическая книга',author:'Тест',ext:'txt',fileName:'Test.txt',parts:8,idx:4,y:350,anchor:9,dy:-4,leaf:{p:7,c:12,chapter:4,spread:3,r:.6},readPct:75,syncPositionAt:37,lastRead:39,state,collection:'Классика',tags:['Тег'],bookmarks:[{id:'p',idx:3,p:2}],quotes:[{id:'q',text:'Цитата',comment:'Комментарий'}],addedAt:13};
-const modules=new Set(['local-library.js','sync-merge.js','reading-progress.js']);
+const modules=new Set(['local-library.js','sync-merge.js','reading-progress.js','pdf-anchors.js']);
 const server=createServer(async(req,res)=>{try{
  const u=new URL(req.url,'http://localhost');if(u.pathname==='/seed')return res.setHeader('content-type','text/html').end('<!doctype html><meta charset="utf-8">');
  const name=u.pathname.split('/').pop(),file=u.pathname.startsWith('/qa/')&&modules.has(name)?path.resolve(name):path.resolve(dist,'.'+(u.pathname==='/'?'/index.html':u.pathname));
