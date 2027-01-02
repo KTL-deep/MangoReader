@@ -88,11 +88,12 @@ export function attachBookSearch({field,submit,results,current,onSelect,message}
  async function search(){
   reset();const book=current(),token=generation,match=literalMatcher(field.value);if(!book||!match)return;
   const valid=()=>token===generation&&book===current();
-  let total=0;const parts=book.pdf?book.pdf.numPages:book.chap.length;
+  let total=0,textPages=0,failedPages=0;const parts=book.pdf?book.pdf.numPages:book.chap.length,progress=book.pdf&&parts>20?document.createElement('div'):null;
+  if(progress){progress.className='pdf-search-status';progress.setAttribute('role','status');progress.textContent='Поиск: 0 из '+parts+' страниц';results.append(progress)}
   for(let i=0;i<parts&&total<60;i++){
    let paragraphs,pdf=null;
-   if(book.pdf){const pg=await book.pdf.getPage(i+1);if(!valid())return;
-    pdf=searchablePdf((await pg.getTextContent()).items);paragraphs=[pdf.text]}
+   if(book.pdf){if(progress&&i%10===0)progress.textContent='Поиск: '+i+' из '+parts+' страниц';
+    try{const pg=await book.pdf.getPage(i+1);if(!valid())return;pdf=searchablePdf((await pg.getTextContent()).items);if(pdf.raw.trim())textPages++;paragraphs=[pdf.text]}catch{if(!valid())return;failedPages++;continue}}
    else paragraphs=book.chap[i].p.map(p=>typeof p==='string'?p:p.text||'');
    if(!valid())return;
    for(let j=0;j<paragraphs.length&&total<60;j++){
@@ -101,7 +102,7 @@ export function attachBookSearch({field,submit,results,current,onSelect,message}
      const at=m.index,to=match.lastIndex,start=pdf?pdf.dom(at):at,end=pdf?pdf.dom(to):to;
      const hit={chapter:i,p:j,start,end,text:(pdf?pdf.raw:s).slice(start,end)};
      const button=document.createElement('button'),em=document.createElement('mark');
-     em.textContent=m[0];button.append(s.slice(Math.max(0,at-28),at),em,s.slice(to,to+50));
+     em.textContent=m[0];if(book.pdf){const page=document.createElement('small');page.className='pdf-search-page';page.textContent='Страница '+(i+1);button.append(page)}button.append(s.slice(Math.max(0,at-28),at),em,s.slice(to,to+50));
      button.onclick=()=>{
       if(!valid())return;
       dismiss();const picked=++selection,chosen={book,hit};
@@ -115,7 +116,9 @@ export function attachBookSearch({field,submit,results,current,onSelect,message}
    }
    if(i%10===0){await new Promise(r=>setTimeout(r,0));if(!valid())return}
   }
-  if(!total&&valid()){const p=document.createElement('p');p.textContent='Совпадений нет.';results.append(p)}
+  progress?.remove();if(!valid())return;
+  if(!total){const p=document.createElement('p');p.textContent=book.pdf&&failedPages?'Поиск не нашёл совпадений; не удалось прочитать страниц: '+failedPages+'.':book.pdf&&!textPages?'В PDF нет текстового слоя. Для поиска по сканам необходимо OCR.':book.pdf&&textPages<parts?'Совпадений нет в доступном тексте. Страницы без текстового слоя: '+(parts-textPages)+'.':'Совпадений нет.';results.append(p)}
+  else if(book.pdf&&(total===60||failedPages)){const m=document.createElement('small');m.className='pdf-search-status';m.textContent=(total===60?'Первые 60 совпадений. Уточните запрос.':'')+(failedPages?' Не удалось прочитать страниц: '+failedPages+'.':'');results.append(m)}
  }
  field.oninput=()=>reset();submit.onclick=()=>search().catch(e=>message(e.message));
  field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();submit.click()}};

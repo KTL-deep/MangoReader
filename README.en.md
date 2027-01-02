@@ -16,12 +16,12 @@ Windows · Android · MIT
 
 ## Download
 
-**Version 0.2.2 · stable release**
+**Version 0.3.0 · stable release**
 
 | Platform | Build |
 |---|---|
-| Android (ARM64) | [APK](https://github.com/KTL-deep/MangoReader/releases/download/v0.2.2/MangoReader-0.2.2-Android.apk) |
-| Windows x64 | [Installer](https://github.com/KTL-deep/MangoReader/releases/download/v0.2.2/MangoReader-0.2.2-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/KTL-deep/MangoReader/releases/download/v0.2.2/MangoReader-0.2.2-Windows-x64-Portable.zip) |
+| Android (ARM64) | [APK](https://github.com/KTL-deep/MangoReader/releases/download/v0.3.0/MangoReader-0.3.0-Android.apk) |
+| Windows x64 | [Installer](https://github.com/KTL-deep/MangoReader/releases/download/v0.3.0/MangoReader-0.3.0-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/KTL-deep/MangoReader/releases/download/v0.3.0/MangoReader-0.3.0-Windows-x64-Portable.zip) |
 
 [All releases and changes](https://github.com/KTL-deep/MangoReader/releases)
 
@@ -42,7 +42,8 @@ Pull down from the top of the library, or scroll upward while already at the top
 ## Features
 
 - **Distraction-free reading.** A compact “…” menu alongside the bookmark replaces the reading toolbar. Contents, search, bookmarks and quotes, page settings and timer are a tap or two away. Two-page mode by default on larger screens, one page on phones in portrait orientation. Swipe the drawer handle to dismiss it. The screen stays awake during foreground reading and returns to its normal power behavior in the library or background.
-- **Your reading page.** Adjust book font, font size, line spacing, margins, direct page turns/continuous scrolling control and one/two pages where available. Import TTF/OTF fonts, choose one of four paper colors and adjust brightness (window on Android, visual page dimming on Windows). Quick controls work while reading; paper color is independent of the interface theme. On tablets, reading settings, contents, bookmarks and quotes, search and timer use compact panels at the right edge. Reading settings are up to 384 dp wide; four paper themes fit in one row, with generous touch targets and swipe-to-dismiss preserved. Phone and Windows layouts are unchanged.
+- **Your reading page.** Adjust book font, font size, line spacing, margins, direct page turns/continuous scrolling control and one/two pages where available. Import TTF/OTF fonts, choose one of four paper colors and adjust brightness (window on Android, visual page dimming on Windows). Quick controls work while reading; paper color is independent of the interface theme. On tablets, reading settings, contents, bookmarks and quotes, search and timer use compact panels at the right edge. Reading settings are up to 384 dp wide; four paper themes fit in one row, with generous touch targets and swipe-to-dismiss preserved. Windows panels open at the lower right next to the menu; phones retain the bottom drawer.
+- **PDF, true to the original.** Original sheet sizes, orientations, tables and illustrations; dedicated zoom controls, fit-page / fit-width, double tap, pinch, Ctrl+wheel and panning. Paged or continuous reading, thumbnails, jump to a page, native document outline. Exact search hits and quote coordinates stay anchored to the sheet; reading position transfers across devices independently of zoom. Image-only scans display without OCR.
 - **Library.** Covers, progress to one decimal place, search, collections and tags, grid/list views. Sort by title, author, date added, last read or progress in either direction; your sort preference is saved locally, and unknown older timestamps remain last. Reading shows books with actual unfinished progress; Read means 100%. Deferred shows books explicitly marked as deferred. Long-press or open a card's context menu to edit its details. The book-card Collection field suggests existing names from the current library as you type; choose by touch or keyboard, reuse a name without case/space duplicates, or create a new collection.
 - **Highlights and notes.** Save selected passages with a contextual quote button beside your selection and add comments; export a book's quotes to Markdown (ready for Mango Notes) or TXT. No direct Mango Notes integration.
 - **Navigation.** Table of contents, in-book search with precise highlights on the selected passage (including searchable text in PDFs), bookmarks, Windows arrow keys and Android taps/swipes. Tap the page counter to switch between pages and percentage. Search highlights disappear after your next reading action or after 4.5 seconds; quotes are unaffected.
@@ -77,6 +78,22 @@ Screenshots show the working Russian-language interface in desktop and mobile vi
 <img src="docs/assets/screens/mobile-collection-suggest-light.png" width="245" alt="Collection autocomplete">
 </div>
 
+<div align="center">
+<img src="docs/assets/screens/pdf-desktop-settings.png" width="600" alt="PDF zoom controls on desktop">
+</div>
+<div align="center">
+<img src="docs/assets/screens/pdf-tablet-thumbnails.png" width="480" alt="PDF thumbnails on a tablet">
+<img src="docs/assets/screens/pdf-mobile-outline.png" width="220" alt="PDF outline on a phone">
+</div>
+<div align="center">
+<img src="docs/assets/screens/mobile-sync-dark.png" width="245" alt="Compact sync settings">
+<img src="docs/assets/screens/mobile-upload-dark.png" width="245" alt="Explicit file upload queue">
+</div>
+<div align="center">
+<img src="docs/assets/screens/desktop-settings-light.png" width="480" alt="Desktop reading settings above the menu">
+<img src="docs/assets/screens/pdf-tablet-highlight.png" width="480" alt="Exact PDF search highlight">
+</div>
+
 ## Controls
 
 | Action | Windows | Android |
@@ -108,14 +125,14 @@ Mango Reader works locally without cloud setup. Use your own Nextcloud/WebDAV ov
 
 1. Open **Nextcloud / WebDAV** in library settings.
 2. Enter your WebDAV URL (e.g. `https://example.com/remote.php/dav/files/user/`), username and Nextcloud app password.
-3. Choose **Check address** to validate HTTPS without sending your password.
+3. The address is checked automatically over HTTPS without sending your password. A stored password is masked and can be explicitly replaced; the current secret is never displayed in the password field.
 4. Choose the books folder relative to that URL (e.g. `Books/Reading`) and connect. If the URL already points to a separate folder, use `.`.
 
-**The selected folder controls the visible library.** Only supported ordinary files directly inside this folder appear once verified. Subfolders are not scanned. To add books to a connected library, place the files in the chosen folder using Nextcloud and press Import books in sync settings. Automatic sync only transfers reading data, not book files. Renaming a file with identical bytes preserves its book identity. Each folder keeps its own reading history, even for identical copies. Select the same folder on each device to resume.
+**The selected folder controls the visible library.** Only supported ordinary files directly inside this folder appear once verified. Subfolders are not scanned. The **“+”** button imports books locally when disconnected, or uploads explicitly selected files into the chosen Nextcloud book folder when connected. Existing files are never overwritten: identical bytes are recognized by SHA-256, and different files with the same name get a separate name. If the server is temporarily unreachable, the pending upload is retained and can be retried or cancelled before execution. To bring in books already on the server, press Import books in sync settings. Automatic sync only transfers reading data, not book files. Renaming a file with identical bytes preserves its book identity. Each folder keeps its own reading history, even for identical copies. Select the same folder on each device to resume.
 
 The managed `Mango Reader` directory is inside the selected book folder. An existing `MangoReader` folder moved there from 0.1.18 is reused without renaming. If both exist, `Mango Reader` takes precedence. There is no automatic migration: close older clients and move the old folder before connecting the updated Reader. Reading data is stored there without creating duplicate book files; existing legacy blob backups are retained. Books are identified by SHA-256; ETags avoid unnecessary re-downloads. Different accounts and selected folders have separate local libraries.
 
-**Reading position** is saved locally during navigation and synced through a dedicated position channel. The app checks the position on open and sends changes during reading, on exit or when connectivity returns. Returning from another app checks the open book position or immediately refreshes the library. If a newer remote position arrives too late to apply safely, the reader suggests reopening the book. Offline reading remains available from saved data; abrupt OS termination cannot guarantee a completed network upload, so unacknowledged positions retry on reconnect.
+**Reading position** is saved locally during navigation and synced through a dedicated position channel. The app checks the position on open and sends changes during reading, on exit or when connectivity returns. Returning from another app checks the open book position or immediately refreshes library reading data. If a newer remote position arrives too late to apply safely, the reader suggests reopening the book. Offline reading remains available from saved data; abrupt OS termination cannot guarantee a completed network upload, so unacknowledged positions retry on reconnect.
 
 Quotes, comments, bookmarks and tags sync too. Update all your devices for correct removal propagation and conflict handling. Sync is not a substitute for backups.
 

@@ -201,6 +201,24 @@ html[data-focus-origin=pointer] #capture #quote:focus{outline:none}
 
 #syncpanel [hidden]{display:none!important}
 
+/* Compact credentials: the stored password is only an empty-input placeholder,
+   never a value. Keep the edit control and touch targets reachable. */
+#syncpanel[open]{padding:14px;gap:6px;max-width:min(360px,calc(100vw - 24px))}
+#syncpanel label{margin:7px 0;gap:4px}
+#syncpanel .dav-password-field{display:flex;align-items:stretch;gap:6px;min-width:0}
+#syncpanel .dav-password-field input{min-width:0;flex:1}
+#syncpanel .dav-password-field button{flex:none;padding:6px 9px;font-size:12px;min-height:44px}
+#syncpanel input{min-height:44px}
+#syncpanel .dav-footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#syncpanel .dav-footer button{min-height:44px;min-width:0;padding-inline:5px}
+#syncpanel #davaddressstatus{margin:-3px 0 7px;font-size:11px;line-height:1.35;color:var(--mute);min-height:0}
+#syncpanel #davaddressstatus[data-state=error]{color:#a34640}
+body.dark #syncpanel #davaddressstatus[data-state=error]{color:#e1968d}
+#syncpanel #davaddressstatus[data-state=success]{color:var(--mute)}
+#syncpanel #davlocation{white-space:pre-line;overflow-wrap:anywhere}
+#syncpanel .dav-paths summary{padding:5px 0}
+#syncpanel #davimportstatus,#syncpanel #davpositionstatus{max-height:70px;overflow:auto;margin:0}
+
 /* Exact source deletion plan: compact scrollable list, persistent actions and
    explicit pending state without pretending the server has deleted a book. */
 #deleteconfirm[open]{display:flex;flex-direction:column;max-height:min(85dvh,640px);overflow:hidden}

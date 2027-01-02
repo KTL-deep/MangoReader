@@ -225,3 +225,45 @@ html[data-reader-platform=mobile] body.reading.chrome-open #reader-timer:not([hi
   max-height:calc(100dvh - var(--safe-top,0px) - var(--tablet-reader-panel-gap) - 16px);
  }
 }
+
+/* Desktop reading popovers share the actual footer menu button's right edge.
+   Keep the footer uncovered and scroll tall panels inside the safe viewport.
+   Mobile and tablet retain their touch-sheet geometry. */
+html[data-reader-platform=desktop] body.reading{
+ --desktop-reader-right:max(calc((100vw - 1390px)/2 + 120px),clamp(16px,var(--margin,8vw),120px));
+ --desktop-reader-left:max(12px,env(safe-area-inset-left,0px));
+ --desktop-reader-bottom:calc(max(12px,env(safe-area-inset-bottom,0px)) + 48px);
+ --desktop-reader-height:calc(100dvh - var(--desktop-reader-bottom) - max(12px,var(--safe-top,0px)));
+ --desktop-reader-width:min(365px,calc(100vw - var(--desktop-reader-left) - var(--desktop-reader-right)));
+}
+@media(max-width:600px){
+ html[data-reader-platform=desktop] body.reading{--desktop-reader-right:12px}
+}
+html[data-reader-platform=desktop] body.reading #reader-menu:not([hidden]){
+ inset:auto var(--desktop-reader-right) var(--desktop-reader-bottom) auto;
+ width:min(255px,var(--desktop-reader-width));max-height:var(--desktop-reader-height);
+}
+html[data-reader-platform=desktop] body.reading.chrome-open :is(.reader-sheet,#tools,#finder):not([hidden]){
+ inset:auto var(--desktop-reader-right) var(--desktop-reader-bottom) auto;
+ width:var(--desktop-reader-width);max-width:none;max-height:var(--desktop-reader-height);
+ margin:0;transform:none;transform-origin:bottom right;
+}
+html[data-reader-platform=desktop] body.reading.chrome-open #finder:not([hidden]){
+ padding:15px 19px;border-radius:20px;
+}
+html[data-reader-platform=desktop] body.reading :is(#dialog,#font-manager)[open]{
+ position:fixed;inset:auto var(--desktop-reader-right) var(--desktop-reader-bottom) auto;
+ display:block;width:var(--desktop-reader-width);max-width:none;max-height:var(--desktop-reader-height);
+ margin:0;padding:14px 19px;border-radius:20px;overflow:auto;overscroll-behavior:contain;
+ transform-origin:bottom right;animation:reader-compact-in 165ms cubic-bezier(.16,.76,.26,1);
+}
+html[data-reader-platform=desktop] body.reading :is(#dialog,#font-manager) h2{margin-top:0}
+html[data-reader-platform=desktop] body.reading #select-menu[open]{
+ inset:auto var(--desktop-reader-right) var(--desktop-reader-bottom) auto!important;
+ margin:0;width:min(350px,var(--desktop-reader-width));max-width:none;max-height:var(--desktop-reader-height);
+ border-radius:16px;padding:17px 14px 14px;transform-origin:bottom right;
+ animation:reader-compact-in 165ms cubic-bezier(.16,.76,.26,1);
+}
+@media(prefers-reduced-motion:reduce){
+ html[data-reader-platform=desktop] body.reading :is(#dialog,#font-manager,#select-menu)[open]{animation:none!important}
+}

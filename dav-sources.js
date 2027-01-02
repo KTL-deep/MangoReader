@@ -68,6 +68,13 @@ function inspectListing(response,sourceScope){
  return {books:[...byName.values()].sort((a,b)=>a.name.localeCompare(b.name)),complete,scopeVerified:response.status===207&&!!requested&&requested.length>0,base,unsupported,directNames}
 }
 export function directBooks(response){return inspectListing(response).books}
+export function inspectUploadListing(response,sourceScope){
+ if(response.status!==207)throw Error(response.status===503||response.status===502||response.status===504?'Сервер временно недоступен.':response.status===401?'Требуется подключение к Nextcloud.':'WebDAV HTTP '+response.status+'.');
+ if(/^https?:\/\//i.test(response.path||'')&&new URL(response.path).origin!==new URL(sourceScope).origin)throw Error('Путь ответа не совпадает с выбранной папкой.');
+ const x=inspectListing(response,sourceScope);if(!x.scopeVerified||!x.complete||x.books.length>MAX_FILES)throw Error('Не удалось подтвердить содержимое выбранной папки. Повторите добавление.');return x
+}
+export function exactUploadPath(response,sourceScope,name){const base=partsOf(sourceScope);if(!response.path||!base)return false;try{if(/^https?:\/\//i.test(response.path)&&new URL(response.path).origin!==new URL(sourceScope).origin)return false}catch{return false}return equalParts(partsOf(response.path),[...base,name])}
+export const sourceUploadLimit=maxFor;
 const validHash=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 const validSize=s=>Number.isSafeInteger(s)&&s>=0;
 function normalizeSourceScope(value){
@@ -112,9 +119,43 @@ function sourceCache(device,scopeKey){
 export async function sourceInventory({device,sourceScope,id}){
  if(!sourceScope||!validHash(id))return {links:[],complete:false,resolved:false,scanAt:0};
  const scopeKey=await scopeHash(sourceScope),{history,state}=sourceCache(device,scopeKey);
+ const proof=state.manualVerified?.[id];if(!(state.complete===true&&state.resolved===true)&&proof&&Array.isArray(proof.links)&&proof.links.length&&proof.links.every(x=>nameOK(x.name)&&strong(x.etag)&&validSize(x.size)&&x.size===proof.size))return {scopeKey,links:proof.links,complete:true,resolved:true,scanAt:proof.at||0,unresolved:0,ambiguous:0};
  const links=[...history.values()].filter(x=>x.id===id&&x.token===state.token&&strong(x.etag)&&validSize(x.size)).map(({name,etag,size})=>({name,etag,size}));
  links.sort((a,b)=>a.name.localeCompare(b.name));
  return {scopeKey,links,complete:state.complete===true,resolved:state.resolved===true,scanAt:state.scanAt||0,unresolved:state.unresolved||0,ambiguous:state.ambiguous||0}
+}
+const uploadGroupSignature=(listing,size)=>sha(enc.encode(JSON.stringify(listing.books.filter(f=>f.size===size).map(f=>[f.name,f.etag,f.size]).sort((a,b)=>a[0].localeCompare(b[0])))));
+export async function invalidateUploadProofs({device,sourceScope,listing,guard=()=>true}){
+ const scope=await scopeHash(sourceScope),cache=sourceCache(device,scope),proofs=cache.state.manualVerified;if(!proofs||!guard())return;
+ let changed=false;const signatures=new Map();for(const [id,p] of Object.entries(proofs)){if(!guard())return;if(!p||!validSize(p.size)){delete proofs[id];changed=true;continue}if(!signatures.has(p.size))signatures.set(p.size,await uploadGroupSignature(listing,p.size));if(p.signature!==signatures.get(p.size)){delete proofs[id];changed=true}}if(changed&&guard())cache.save()
+}
+export async function rememberUploadProof({device,sourceScope,id,size,listing,links,guard=()=>true}){
+ if(!validHash(id)||!validSize(size)||!listing?.complete||!Array.isArray(links)||!links.length||!links.every(f=>nameOK(f.name)&&strong(f.etag)&&f.size===size&&listing.books.some(x=>x.name===f.name&&x.etag===f.etag&&x.size===size)))return;
+ const scope=await scopeHash(sourceScope),signature=await uploadGroupSignature(listing,size),cache=sourceCache(device,scope);if(!guard())return;
+ const list=cache.state.manualVerified&&typeof cache.state.manualVerified==='object'?cache.state.manualVerified:{};
+ list[id]={size,signature,links:links.map(({name,etag,size})=>({name,etag,size})),at:Date.now()};
+ let total=0;cache.state.manualVerified=Object.fromEntries(Object.entries(list).sort((a,b)=>b[1].at-a[1].at).slice(0,64).filter(([,p])=>{if(!Array.isArray(p?.links)||total+p.links.length>2500)return false;total+=p.links.length;return true}));cache.save()
+}
+export async function uploadKnownHash({device,sourceScope,file}){
+ const key=await sha(enc.encode(file.name)),cache=sourceCache(device,await scopeHash(sourceScope)),prior=cache.map.get(key);
+ if(!prior?.id||!sameVersion(file,prior)||!strong(file.etag)||!validSize(file.size))return null;
+ const link=cache.history.get(prior.id+':'+key);return link?.name===file.name&&link.etag===file.etag&&link.size===file.size?prior.id:null
+}
+export async function rememberUploadHash({device,sourceScope,file,id,confirmed=false,listing=null,guard=()=>true}){
+ if(!validHash(id)||!nameOK(file.name)||!strong(file.etag)||!validSize(file.size)||!guard())return false;
+ const key=await sha(enc.encode(file.name)),scope=await scopeHash(sourceScope),cache=sourceCache(device,scope),{map,history,state}=cache;
+ if(!guard())return false;
+ const same=history.get(id+':'+key);if(same?.name===file.name&&same.etag===file.etag&&same.size===file.size&&map.get(key)?.id===id&&!confirmed)return true;
+ if(!confirmed){state.complete=false;state.resolved=false}
+ // A targeted read-back is positive evidence only. Keep an existing deletion
+ // inventory valid solely when every other listing version is still known.
+ if(confirmed){
+  const old=map.get(key),prior=new Map([...history.values()].filter(h=>h.token===state.token&&!h.absentConfirmed).map(h=>[h.name,h])),current=new Map((listing?.books||[]).map(x=>[x.name,x])),same=(x,y)=>x&&y&&x.etag===y.etag&&x.size===y.size,canKeep=!!listing&&state.complete===true&&state.resolved===true&&listing.complete&&listing.books.every(x=>x.name===file.name||same(x,prior.get(x.name)))&&[...prior.values()].every(h=>h.name===file.name||same(h,current.get(h.name)));
+  if(!canKeep){state.complete=false;state.resolved=false}
+  if(old?.id&&old.id!==id){state.complete=false;state.resolved=false}
+ }
+ map.set(key,{etag:file.etag,size:file.size,id});history.set(id+':'+key,{id,name:file.name,etag:file.etag,size:file.size,lastPresentAt:Date.now(),token:confirmed?state.token:'manual-verify',foreign:'',foreignCertain:false,absentConfirmed:false});
+ return cache.save()
 }
 const freshSummary=()=>({found:0,imported:0,existing:0,deleted:0,repaired:0,restored:0,hidden:0,reconciled:0,absencePending:0,absenceDeferred:0,absenceChecked:0,complete:false,resolved:false,scopeKey:'',oversized:0,invalid:0,pending:0,readyPending:0,failed:0,deferred:0,retryAt:0,attempted:0,bytesTransferred:0,errors:[],warnings:[]});
 const shortName=s=>s.replace(/[\x00-\x1f\x7f]/g,'').slice(0,100);
@@ -137,7 +178,7 @@ export async function scanDirectBooks({listing,request,store,device,sourceFolder
  result.scopeKey=scopeKey;
  // Invalidate any previous inventory before parsing or touching entries;
  // an incomplete/cancelled scan cannot authorize an explicit deletion.
- const token=crypto.randomUUID();Object.assign(state,{token,complete:false,resolved:false,scanAt:now(),unresolved:0,ambiguous:0});cache.save();
+ const token=crypto.randomUUID();Object.assign(state,{token,complete:false,resolved:false,scanAt:now(),unresolved:0,ambiguous:0,manualVerified:{}});cache.save();
  const parsed=inspectListing(listing,sourceScope),listed=parsed.books;result.found=listed.length;
  // An explicit selected source requires the native exact response path,
  // even for adding positive membership. Older directBooks callers without

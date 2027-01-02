@@ -1,5 +1,5 @@
 /** Compact reading chrome. No library/sync settings or stored book data here. */
-export function attachReadingMenu({prefs,book,index,go,columns,scrolling,spreadAvailable,format,annotations,savePrefs,timerOpened,timerClosed}){
+export function attachReadingMenu({prefs,book,index,go,columns,scrolling,spreadAvailable,format,annotations,savePrefs,timerOpened,timerClosed,pdfTocOpened,pdfTocClosed}){
  const $=id=>document.getElementById(id);
  const panels=['reader-menu','tools','reader-toc','finder','reader-timer'];
  let current=null,adjust=null,brightnessEpoch=0,brightnessTail=Promise.resolve(),brightnessFrame=0,drag=null,dragAnimation=null;
@@ -15,7 +15,7 @@ export function attachReadingMenu({prefs,book,index,go,columns,scrolling,spreadA
   $('brightness-label').textContent=nativeBrightness?'Яркость экрана':'Яркость страницы';
   $('brightness').setAttribute('aria-label',$('brightness-label').textContent);$('brightness').setAttribute('aria-valuetext',b==null?'Авто':b+'%');
   const pdf=!!book()?.pdf,comic=String(format()).toLowerCase()==='cbz',canSpread=!!book()&&spreadAvailable()&&!scrolling();
-  $('reading-mode').hidden=pdf;$('reader-spread').hidden=!canSpread;
+  $('reading-mode').hidden=false;$('reader-spread').hidden=!canSpread;
   $('spreadpref').disabled=!canSpread;
   document.querySelector('.reader-type-row').hidden=pdf||comic;
   $('reader-paper-caption').hidden=pdf;document.querySelector('.reader-themes').hidden=pdf;
@@ -36,7 +36,8 @@ export function attachReadingMenu({prefs,book,index,go,columns,scrolling,spreadA
   }
  }
  function drawTOC(){
-  const list=$('toc-list');list.replaceChildren();let active;
+  const list=$('toc-list');list.replaceChildren();list.hidden=!!book()?.pdf;
+  if(book()?.pdf){pdfTocOpened?.();return}let active;
   for(const option of $('section').options){
    const b=document.createElement('button');b.type='button';b.textContent=option.textContent;b.dataset.chapter=option.value;
    if(+option.value===index()){b.setAttribute('aria-current','location');active=b}
@@ -48,7 +49,7 @@ export function attachReadingMenu({prefs,book,index,go,columns,scrolling,spreadA
   dragAnimation?.cancel();dragAnimation=null;if(drag?.panel){drag.panel.style.removeProperty('transform');drag.panel.style.removeProperty('animation');drag.panel.style.removeProperty('will-change')}drag=null;
  }
  function show(which,{focus=false}={}){
-  if(!book())return;if(current==='reader-timer'&&which!=='reader-timer')timerClosed?.();resetDrag();for(const id of panels)$(id).style.removeProperty('animation');
+  if(!book())return;if(current==='reader-toc'&&which!=='reader-toc')pdfTocClosed?.();if(current==='reader-timer'&&which!=='reader-timer')timerClosed?.();resetDrag();for(const id of panels)$(id).style.removeProperty('animation');
   current=panels.includes(which)?which:'reader-menu';getSelection()?.removeAllRanges();$('capture').hidden=true;
   document.body.classList.add('chrome-open');
   $('reader-menu-toggle').setAttribute('aria-expanded','true');
@@ -59,7 +60,7 @@ export function attachReadingMenu({prefs,book,index,go,columns,scrolling,spreadA
   if(current==='finder')$('query').focus({preventScroll:true});else if(current==='reader-timer'&&focus)$('timer-hours-reel').querySelector('.timer-wheel').focus({preventScroll:true});else if(focus){const target=[...$(current).querySelectorAll('button:not(:disabled)')].find(x=>x.getClientRects().length&&getComputedStyle(x).visibility==='visible');target?.focus({preventScroll:true})}
  }
  function close(){
-  if(current==='reader-timer')timerClosed?.();resetDrag();const panelFocus=document.activeElement?.closest?.('.reader-ui-panel');current=null;document.body.classList.remove('chrome-open');$('reader-menu-toggle').setAttribute('aria-expanded','false');$('reader-menu-toggle').setAttribute('aria-controls','reader-menu');
+  if(current==='reader-toc')pdfTocClosed?.();if(current==='reader-timer')timerClosed?.();resetDrag();const panelFocus=document.activeElement?.closest?.('.reader-ui-panel');current=null;document.body.classList.remove('chrome-open');$('reader-menu-toggle').setAttribute('aria-expanded','false');$('reader-menu-toggle').setAttribute('aria-controls','reader-menu');
   $('reader-shade').hidden=true;for(const p of panels)$(p).hidden=true;
   setAdjust(null);
   if(panelFocus)$('page').focus({preventScroll:true});

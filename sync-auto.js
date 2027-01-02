@@ -1,4 +1,5 @@
 import {scanDirectBooks,emptySourceSummary,sourceInventory} from './dav-sources.js';
+import {uploadJobs,getUpload,updateUpload,removeUpload,enqueueManualUpload,transferManualUpload,uploadRetryAt} from './source-uploads.js';
 import {pullPosition,pushPosition,applyPositionProjection,positionToken,clearPositionCache} from './position-channel.js';
 import {positionProjection} from './sync-merge.js';
 import {attachPositionStatus} from './position-status.js';
@@ -336,13 +337,11 @@ function canonicalEndpoint(endpoint){
 function canonicalLocation(endpoint){return folderLocation(canonicalEndpoint(endpoint),'MangoReader')}
 async function accountIdentity(endpoint,user){return digest(enc.encode(canonicalLocation(endpoint)+'\0'+user))}
 async function accountDevice(endpoint,user){let key='readerDavDevice:'+await accountIdentity(endpoint,user),legacy='readerDavDevice:'+await digest(enc.encode(normalizeEndpoint(endpoint)+'\0'+user)),d=localStorage.getItem(key)||localStorage.getItem(legacy);if(!DEVICE.test(d||''))d=crypto.randomUUID();localStorage.setItem(key,d);return d}
-export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{},flushLocal=async()=>{},isActive=()=>false,importSource,scopeForStore=()=>null}){
+export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{},flushLocal=async()=>{},isActive=()=>false,importSource,scopeForStore=()=>null,reportUpload=()=>{}}){
  const host=document.querySelector('.syncnote');if(!host)return {start:async()=>{},resume:()=>{},changed:()=>{},flush:async()=>{},beforeOpen:async()=>({state:'unconfigured'}),bookClosed:async()=>true,setReading:()=>{},deferPosition:()=>{},disconnect:async()=>{}};
  host.replaceChildren();let title=document.createElement('b');title.textContent='Синхронизация';let btn=document.createElement('button');btn.textContent='Nextcloud / WebDAV';host.append(title,btn);
- const dialog=document.createElement('dialog');dialog.id='syncpanel';dialog.innerHTML='<h2>Синхронизация</h2><div class="dav-body"><p class="dav-intro">Автоматически: место чтения, цитаты, закладки и данные библиотеки. Книги загружаются по кнопке «Импорт книг».</p><label>Адрес WebDAV <input id="davurl" type="url" autocomplete="off" placeholder="https://…/remote.php/dav/files/…/"></label><label>Пользователь <input id="davuser" autocomplete="off"></label><label>Пароль приложения <span id="davpassrow"><input id="davpass" type="password" autocomplete="off"></span></label><label>Папка книг <input id="davfolder" autocomplete="off" placeholder="Текущая папка или Книги/Чтение"></label><details class="dav-paths"><summary>Пути на сервере</summary><p id="davlocation"></p></details><p class="sync-disclosure" id="davdisclosure"></p><div id="davdeletions" hidden></div></div><p id="davstatus" role="status" aria-live="polite"></p><p id="davimportstatus" role="status" aria-live="polite" hidden></p><p id="davpositionstatus" class="dav-position-status" hidden></p><div class="row dav-footer"><button id="davstart">Подключить</button><button id="davimport" hidden>Импорт книг</button><button id="davcheck">Проверить адрес</button><button id="davdisconnect" hidden>Отключить</button><button id="davclose">Закрыть</button></div>';
- // Field wrapper retains its entire label when credentials are already stored.
- const passSpan=dialog.querySelector('#davpassrow'),passLabel=passSpan.parentElement;passSpan.removeAttribute('id');passLabel.id='davpassrow';
- document.body.append(dialog);const $=id=>dialog.querySelector('#'+id),status=$('davstatus');let config=null,secure=true,sessionSecret='',configuring=false,importing=false,importEpoch=0,started=false,starting=false,lastScopeKey=localStorage.getItem('readerLastSourceScope')||null,preparingScopeKey=null,initialViewName=null;const preparedDeletes=new Map(),finishedDeletes=new Map(),viewScopes=new Map();
+ const dialog=document.createElement('dialog');dialog.id='syncpanel';dialog.innerHTML=`<h2>Синхронизация</h2><div class="dav-body"><label>Адрес WebDAV <input id="davurl" type="url" autocomplete="off" placeholder="https://…/remote.php/dav/files/…/"></label><p id="davaddressstatus" role="status" aria-live="polite" hidden></p><label>Пользователь <input id="davuser" autocomplete="off"></label><label id="davpassrow">Пароль приложения <span class="dav-password-field"><input id="davpass" type="password" autocomplete="new-password" placeholder="Пароль"><button id="davpassedit" type="button" hidden>Заменить</button></span></label><label>Папка книг <input id="davfolder" autocomplete="off" placeholder="Книги/Чтение"></label><details class="dav-paths"><summary>Пути на сервере</summary><p id="davlocation"></p></details><div id="davdeletions" hidden></div></div><p id="davstatus" role="status" aria-live="polite"></p><p id="davimportstatus" role="status" aria-live="polite" hidden></p><p id="davpositionstatus" class="dav-position-status" hidden></p><div class="row dav-footer"><button id="davstart">Подключить</button><button id="davimport" hidden>Импорт книг</button><button id="davdisconnect" title="Отключить и удалить сохранённый пароль" hidden>Отключить</button><button id="davclose">Закрыть</button></div>`;
+ document.body.append(dialog);const $=id=>dialog.querySelector('#'+id),status=$('davstatus');let config=null,secure=true,sessionSecret='',configuring=false,importing=false,importEpoch=0,started=false,starting=false,lastScopeKey=localStorage.getItem('readerLastSourceScope')||null,preparingScopeKey=null,initialViewName=null,replacingPassword=false;const preparedDeletes=new Map(),finishedDeletes=new Map(),viewScopes=new Map();
  const scopeStorageKey=name=>'readerScopedView:'+name;
  function activeViewName(){return scopeForStore()||'default'}
  function saveViewScope(scope,name=activeViewName()){
@@ -363,25 +362,73 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
   if((name===initialViewName||!scopeForStore())&&HEX.test(lastScopeKey||'')){saveViewScope(lastScopeKey,name);return lastScopeKey}
   return null
  }
- const setStatus=(state,text)=>{status.dataset.state=state;status.setAttribute('aria-busy',String(state==='busy'));status.textContent=text};
+ const setStatus=(state,text)=>{status.dataset.state=state;status.setAttribute('aria-busy',String(state==='busy'));status.textContent=state==='success'&&/^Данные чтения синхронизированы\. Книг на устройстве: \d+\.(?: Чтобы загрузить книги, нажмите «Импорт книг»\.)?$/.test(text)?'Данные чтения синхронизированы.':text};
  setStatus('idle','');
  const native=()=>!!window.__TAURI_INTERNALS__;
  async function invoke(cmd,data){let {invoke}=await import('@tauri-apps/api/core');return invoke(cmd,data)}
  const canMerge=id=>!isActive(id);
  function paint(fill=true){
-  $('davurl').disabled=!!config||configuring;$('davuser').disabled=!!config||configuring;$('davpass').disabled=configuring;
-  $('davpassrow').hidden=!!config;$('davdisconnect').hidden=!config&&!sourceScopeKey();$('davdisconnect').disabled=configuring;$('davdisconnect').textContent=config?'Отключить':'Локальная библиотека';$('davstart').disabled=configuring;$('davcheck').disabled=configuring;
-  $('davstart').textContent=config?'Обновить данные':'Подключить';$('davimport').hidden=!config;$('davimport').disabled=configuring&&!importing;$('davimport').textContent=importing?'Отменить импорт':'Импорт книг';
-  $('davdisclosure').textContent=config?(config.stored?'Пароль хранится в защищённом системном хранилище. Показываются только книги из выбранной папки. Смена папки не удаляет книги и историю чтения.':'Пароль хранится только до закрытия приложения. Для автоматической синхронизации при следующем запуске потребуется вход.'):'Показываются только книги из выбранной папки Nextcloud. При смене папки прежние книги и история чтения сохраняются. Вложенные папки не сканируются. Для загрузки файлов используйте «Импорт книг». Локальный импорт доступен без выбранной папки. Исходные файлы удаляются только после вашего подтверждения.';
-  $('davfolder').disabled=configuring;
+  $('davurl').disabled=!!config||configuring;$('davuser').disabled=!!config||configuring;
+  const pass=$('davpass'),saved=!!config&&!replacingPassword;pass.disabled=configuring;pass.readOnly=saved;
+  pass.placeholder=saved?(config.stored?'••••  Пароль сохранён':'••••  Пароль сеанса'):'Пароль';if(saved)pass.value='';
+  $('davpassedit').hidden=!config;$('davpassedit').disabled=configuring;$('davpassedit').textContent=replacingPassword?'Отмена':'Заменить';
+  $('davdisconnect').hidden=!config&&!sourceScopeKey();$('davdisconnect').disabled=configuring||replacingPassword;$('davdisconnect').textContent=config?'Отключить':'Локальная библиотека';$('davstart').disabled=configuring;
+  $('davstart').textContent=config?(replacingPassword?'Сохранить пароль':'Синхронизировать'):'Подключить';$('davimport').hidden=!config;$('davimport').disabled=(configuring&&!importing)||replacingPassword;$('davimport').textContent=importing?'Отменить импорт':'Импорт книг';
+  $('davfolder').disabled=configuring||replacingPassword;
   if(config&&fill){$('davurl').value=config.endpoint;$('davuser').value=config.user;$('davfolder').value=config.sourceFolder}
   showLocation();paintDeletes()
  }
  function showLocation(){
-  try{const endpoint=config?.endpoint||normalizeEndpoint($('davurl').value.trim()),folder=normalizeFolder($('davfolder').value,endpoint);$('davlocation').textContent='Книги: '+folderLocation(endpoint,folder)+' (только файлы непосредственно в папке). Данные чтения: '+folderLocation(endpoint,folder)+encodeURIComponent(config?.sourceFolder===folder&&config?.managedJoined?'MangoReader':'Mango Reader')+'/'}
-  catch{$('davlocation').textContent='Папка книг относительно адреса WebDAV. Оставьте поле пустым или укажите «.», чтобы использовать текущую папку. Данные чтения хранятся внутри неё. Вложенные папки не сканируются.'}
+  try{const endpoint=config?.endpoint||normalizeEndpoint($('davurl').value.trim()),folder=normalizeFolder($('davfolder').value,endpoint);$('davlocation').textContent='Книги: '+folderLocation(endpoint,folder)+'\nДанные чтения: '+folderLocation(endpoint,folder)+encodeURIComponent(config?.sourceFolder===folder&&config?.managedJoined?'MangoReader':'Mango Reader')+'/'}
+  catch{$('davlocation').textContent='Относительный путь. Пустое поле — текущая папка.'}
  }
  $('davfolder').addEventListener('input',showLocation);$('davurl').addEventListener('input',showLocation);
+ const uploadRuns=new Map(),uploadPhases=new Map(),cancelledUploads=new Set();let uploadsPaintEpoch=0,uploadTimer=0,uploadPreparing=false;
+ const canAddManualFile=()=>!!config&&!starting&&!configuring&&!importing&&!reading&&!uploadPreparing&&sourceScopeKey()===config.sourceScopeKey;
+ const uploadReady=c=>config===c&&!starting&&!configuring&&!importing&&!reading&&!document.hidden&&navigator.onLine!==false&&sourceScopeKey()===c.sourceScopeKey;
+ function uploadNotice(text){if(!reading&&!document.querySelector('#library')?.hidden)reportUpload(text)}
+ async function paintUploads(){
+  const host=document.getElementById('source-uploads'),c=config,epoch=++uploadsPaintEpoch;if(!host)return;
+  if(!c||sourceScopeKey()!==c.sourceScopeKey){host.hidden=true;host.replaceChildren();return}
+  let jobs;try{jobs=await uploadJobs(c)}catch{jobs=[]}if(epoch!==uploadsPaintEpoch||config!==c||sourceScopeKey()!==c.sourceScopeKey)return;
+  host.replaceChildren();host.hidden=!jobs.length&&!uploadPreparing;if(host.hidden)return;
+  const title=document.createElement('h3');title.textContent=uploadPreparing?'Проверяем выбранную книгу…':'Добавление в Nextcloud';host.append(title);
+  for(const job of jobs){
+   const row=document.createElement('div'),text=document.createElement('div'),name=document.createElement('span'),status=document.createElement('small'),retry=document.createElement('button'),cancel=document.createElement('button'),phase=uploadPhases.get(job.key);
+   row.className='source-upload-row';row.dataset.uploadId=job.id;text.className='source-upload-text';name.textContent=job.name;
+   status.textContent=phase==='put'?'Отправляем файл…':phase==='verify'?'Сверяем загруженный файл…':phase==='check'?'Проверяем совпадения…':navigator.onLine===false?'Ожидает подключения':job.error||'Ожидает добавления';status.setAttribute('role','status');text.append(name,status);
+   retry.type=cancel.type='button';retry.textContent='Повторить';cancel.textContent='Отменить';retry.disabled=!!phase||!uploadReady(c);cancel.disabled=phase==='put'||phase==='verify';
+   retry.onclick=()=>void runManualUploads(job.key);cancel.onclick=async()=>{if(config!==c||uploadPhases.get(job.key)==='put'||uploadPhases.get(job.key)==='verify')return;cancelledUploads.add(job.key);try{await removeUpload(job.key);uploadNotice('Ожидающее добавление отменено. Уже принятые сервером файлы не удаляются.')}catch{uploadNotice('Не удалось отменить добавление.')}finally{await paintUploads();scheduleUploads(c)}};
+   row.append(text,retry,cancel);host.append(row)
+  }
+ }
+ function scheduleUploads(c,delay=0){clearTimeout(uploadTimer);if(!c||config!==c||reading||document.hidden||navigator.onLine===false)return;uploadTimer=setTimeout(()=>void runManualUploads(),Math.max(0,delay))}
+ async function runManualUploads(forceKey=null){
+  const c=config;if(!c)return;const key=c.accountKey;if(uploadRuns.has(key))return uploadRuns.get(key);
+  if(!uploadReady(c)){await paintUploads();if(config===c&&!reading&&!document.hidden&&navigator.onLine!==false&&(configuring||importing))scheduleUploads(c,1800);return}
+  const task=(async()=>{
+   let jobs;try{jobs=await uploadJobs(c)}catch{uploadNotice('Не удалось открыть очередь добавления книг.');return}
+   for(const job of jobs){
+    if(!uploadReady(c))break;if(forceKey!==job.key&&job.retryAt>Date.now())continue;
+    if(cancelledUploads.has(job.key))continue;const alive=()=>uploadReady(c)&&!cancelledUploads.has(job.key);
+    if(!await getUpload(job.key))continue;
+    if(pendingDeletion(job.id)){job.error='Сначала завершите или отмените удаление этой книги.';job.retryAt=Date.now()+60_000;await updateUpload(job);continue}
+    const phase=v=>{uploadPhases.set(job.key,v);void paintUploads()};phase('check');
+    try{
+     const result=await transferManualUpload(c,job,{request:requestFor(c,alive),guard:alive,onPhase:phase,allow:()=>!pendingDeletion(job.id)});
+     if(config===c){controller.changed();await refresh();uploadNotice(result.already?'Книга уже есть в выбранной папке и добавлена в библиотеку.':'Книга добавлена в Nextcloud и библиотеку.')}
+    }catch(e){
+     const latest=await getUpload(job.key).catch(()=>null);if(latest&&!cancelledUploads.has(job.key)){latest.attempt=(latest.attempt||0)+1;latest.retryAt=uploadRetryAt(latest.attempt);latest.error=String(e?.message||e||'Добавление не завершено').slice(0,180);await updateUpload(latest).catch(()=>{})}
+    }finally{uploadPhases.delete(job.key);cancelledUploads.delete(job.key);await paintUploads()}
+   }
+  })();uploadRuns.set(key,task);
+  try{await task}finally{uploadRuns.delete(key);if(config===c){await paintUploads();const jobs=await uploadJobs(c).catch(()=>[]);if(jobs.length&&uploadReady(c)){const when=Math.min(...jobs.map(j=>j.retryAt||Date.now()+1500));scheduleUploads(c,Math.max(1500,when-Date.now()))}}}
+ }
+ async function addManualFile(file){
+  if(!canAddManualFile())throw Error('Дождитесь подключения к выбранной папке Nextcloud.');const c=config;uploadPreparing=true;await paintUploads();
+  try{const id=await enqueueManualUpload(c,file,importSource,{guard:()=>config===c&&sourceScopeKey()===c.sourceScopeKey&&!reading&&!configuring});cancelledUploads.delete(id.key);uploadNotice('');void runManualUploads();return {queued:true}}
+  finally{uploadPreparing=false;await paintUploads()}
+ }
  function requestFor(c,guard){
   const send=async(method,path,bytes,opt,transportScope)=>{
    if(!guard())throw Error('Синхронизация отменена');
@@ -394,6 +441,7 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
   };
   return async(method,path,bytes,opt={})=>{
    if(!guard())throw Error('Синхронизация отменена');
+   if(opt.scope==='source-upload'){if(method!=='PUT'||!path.startsWith('source/')||opt.immutable!==true||opt.etag!=null)throw Error('Ручное добавление требует создания нового файла.');return send(method,path,bytes,opt,'source-upload')}
    if(opt.scope&&opt.scope!=='canonical')throw Error('Внешняя область отключена.');
    if(path==='source-list'||path.startsWith('source/'))return send(method,path,bytes,opt,null);
    // Probe only these two exact children. Never form a URL from a response
@@ -586,6 +634,7 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
    // A previous book may be waiting in the account outbox while the
    // library is visible. Make that wait actionable without popping a toast.
    const ids=positionOutbox.pendingIds(),c=config;
+   void paintUploads();scheduleUploads(c);
    if(c&&ids.length&&(positionState==='idle'||!positionOutbox.hasPending(focusBook))){
     void (async()=>{for(const id of ids){
      const m=await (c.store||store).get(id);
@@ -597,7 +646,7 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
   }
  }
  function changed(id){positionOutbox.changed(id);controller.changed()}
- function resume(){positionOutbox.resume();controller.resume()}
+ function resume(){positionOutbox.resume();controller.resume();void paintUploads();scheduleUploads(config)}
  function bookClosed(id,{waitMs=3500}={}){
   cancelPull();focusBook=id;controller.changed();
   return positionOutbox.flush(id,{waitMs,visible:true})
@@ -673,7 +722,7 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
    return c
   }finally{preparingScopeKey=null}
  }
- function activate(c,immediate=true){if(config&&config!==c)clearPositionCache(config.store||store);cancelPull();positionEvents.clear();focusBook=null;positionNotice.clear();positionState='idle';positionKind='idle';retryPosition=null;config=c;controller.adopt(c,{immediate});positionOutbox.adopt(c);paint();void Promise.resolve(refresh()).catch(()=>{})}
+ function activate(c,immediate=true){if(config&&config!==c)clearPositionCache(config.store||store);cancelPull();positionEvents.clear();focusBook=null;positionNotice.clear();positionState='idle';positionKind='idle';retryPosition=null;config=c;controller.adopt(c,{immediate});positionOutbox.adopt(c);paint();void paintUploads();scheduleUploads(c);void Promise.resolve(refresh()).catch(()=>{})}
  async function start(){
   if(started)return;started=true;starting=true;if(!native()){starting=false;paint();return}
   try{const info=await invoke('reader_vault_status');secure=!!info.available;
@@ -689,23 +738,52 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
  }
  function fitDialog(){const v=window.visualViewport;dialog.style.setProperty('--dav-vh',Math.round(v?.height||innerHeight)+'px');dialog.style.setProperty('--dav-top',Math.round(v?.offsetTop||0)+'px')}
  window.visualViewport?.addEventListener('resize',()=>{if(dialog.open)fitDialog()});window.visualViewport?.addEventListener('scroll',()=>{if(dialog.open)fitDialog()});window.addEventListener('resize',()=>{if(dialog.open)fitDialog()});
- btn.onclick=()=>{let m=document.querySelector('.headmore');if(m)m.open=false;paint();fitDialog();dialog.showModal();dialog.querySelector('.dav-body').scrollTop=0};$('davclose').onclick=()=>{if(!configuring){$('davpass').value='';dialog.close()}};
- dialog.addEventListener('cancel',e=>{if(configuring)e.preventDefault();else $('davpass').value=''});
- async function probeAddress(endpoint){
-  // On Android this explicitly checks the same Rust HTTPS path and, only if DNS points
-  // to a local network, can request the Android 17 LAN permission through the system.
-  let r=await invoke('reader_dav_probe',{endpoint,askLocal:true});
-  if(!r?.ok)throw Error(r?.message||'Проверка соединения не завершена.');
-  return r
+ let addressEpoch=0,addressTimer=0,addressPending=null,addressLast=null;
+ const addressStatus=(state,text)=>{const el=$('davaddressstatus');el.dataset.state=state;el.hidden=!text;el.textContent=text};
+ function currentAddress(){try{return normalizeEndpoint($('davurl').value.trim())}catch{return null}}
+ function invalidateAddress(){addressEpoch++;clearTimeout(addressTimer);addressTimer=0;addressPending=null;addressLast=null;addressStatus('idle','')}
+ function probeText(r){
+  if(r?.ok)return r.status===401?'HTTPS · введите пароль':'HTTPS · доступен';
+  return ({permission:'Нужен доступ к локальной сети',dns:'Адрес не найден (DNS)',tls:'Сертификат HTTPS не прошёл проверку','tls-handshake':'Ошибка TLS',timeout:'Сервер не ответил',connect:'Не удалось подключиться',redirect:'Укажите конечный HTTPS-адрес',server:'Сервер временно недоступен'})[r?.kind]||'Не удалось проверить адрес'
  }
- $('davcheck').onclick=async()=>{
-  if(configuring)return;if(!native()){setStatus('error','Проверка доступна только в установленном приложении.');return}
-  let endpoint;try{endpoint=normalizeEndpoint(config?.endpoint||$('davurl').value.trim())}catch{setStatus('error','Укажите HTTPS-адрес WebDAV.');return}
-  configuring=true;paint(false);setStatus('busy','Проверяем HTTPS-адрес…');
-  try{const r=await probeAddress(endpoint);setStatus('success',r.message+(r.status===401?' Сервер ожидает пароль приложения.':''))}
-  catch(e){setStatus('error',e?.message||String(e))}
-  finally{configuring=false;paint(false)}
- };
+ async function probeAddress(endpoint,askLocal=false){
+  // Passive checks never request Android LAN permission and never carry credentials.
+  const r=await invoke('reader_dav_probe',{endpoint,askLocal});if(!r?.ok)throw Error(probeText(r));return r
+ }
+ async function checkAddress(){
+  if(!dialog.open||config||configuring||!native())return;
+  const endpoint=currentAddress();if(!endpoint)return;
+  if(addressLast?.endpoint===endpoint&&Date.now()-addressLast.at<30000||addressPending===endpoint)return;
+  const epoch=++addressEpoch;addressPending=endpoint;addressStatus('busy','Проверка HTTPS…');
+  try{const r=await invoke('reader_dav_probe',{endpoint,askLocal:false});if(epoch!==addressEpoch||!dialog.open||config||configuring||currentAddress()!==endpoint)return;addressLast={endpoint,at:Date.now()};addressStatus(r?.ok?'success':'error',probeText(r))}
+  catch{if(epoch===addressEpoch&&dialog.open&&!config&&!configuring&&currentAddress()===endpoint)addressStatus('error','Не удалось проверить адрес')}
+  finally{if(epoch===addressEpoch)addressPending=null}
+ }
+ $('davurl').addEventListener('input',()=>{invalidateAddress();if(currentAddress())addressTimer=setTimeout(checkAddress,700)});
+ $('davurl').addEventListener('blur',()=>{clearTimeout(addressTimer);addressTimer=0;if(!currentAddress()&&$('davurl').value.trim()&&!config&&!configuring)addressStatus('error','Укажите HTTPS-адрес');else void checkAddress()});
+ const validPassword=value=>!!value&&!['••••','••••••••','••••  Пароль сохранён','••••  Пароль сеанса'].includes(value);
+ function resetPasswordEdit(){replacingPassword=false;$('davpass').value='';paint(false)}
+ $('davpassedit').onclick=()=>{if(configuring||!config)return;if(replacingPassword){resetPasswordEdit();return}replacingPassword=true;$('davpass').value='';paint(false);$('davpass').focus()};
+ btn.onclick=()=>{let m=document.querySelector('.headmore');if(m)m.open=false;paint();fitDialog();dialog.showModal();dialog.querySelector('.dav-body').scrollTop=0;void checkAddress()};
+ $('davclose').onclick=()=>{if(!configuring){invalidateAddress();resetPasswordEdit();dialog.close()}};
+ dialog.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.target.matches('input:not([readonly])')){e.preventDefault();$('davstart').click()}});
+ dialog.addEventListener('cancel',e=>{if(configuring)e.preventDefault();else{invalidateAddress();resetPasswordEdit()}});
+ dialog.addEventListener('close',()=>{invalidateAddress();resetPasswordEdit()});
+ async function replacePassword(){
+  if(!config||!replacingPassword||configuring)return;
+  let password=$('davpass').value;if(!validPassword(password)){setStatus('error','Введите новый пароль приложения.');return}
+  const old=config,c={...old,stored:false,secret:password,managedProbe:undefined,managedJoined:undefined};let stopped=false,vaultSaved=false;
+  configuring=true;invalidateAddress();paint(false);setStatus('busy','Проверка HTTPS…');
+  try{
+   await probeAddress(c.endpoint,true);setStatus('busy','Проверка пароля…');
+   // Validate against the same explicitly connected account before changing its vault.
+   check(await requestFor(c,()=>configuring&&config===old)('PROPFIND',''),[207],'проверка доступа');
+   controller.stop();cancelPull();positionOutbox.adopt(null);stopped=true;
+   await invoke('reader_vault_save',{endpoint:c.endpoint,user:c.user,password});vaultSaved=true;
+   delete c.secret;c.stored=true;secure=true;sessionSecret='';replacingPassword=false;$('davpass').value='';activate(c,false);setStatus('success','Пароль сохранён.');void controller.syncNow().catch(()=>{});
+  }catch{if(vaultSaved){replacingPassword=false;setStatus('error','Пароль сохранён. Не удалось завершить синхронизацию.')}else{if(stopped)activate(old,false);setStatus('error','Не удалось заменить пароль. Прежний пароль не изменён.')}}
+  finally{password='';delete c.secret;$('davpass').value='';configuring=false;paint(false)}
+ }
  async function commitFolder(){
   const folder=normalizeFolder($('davfolder').value,config.endpoint);
   if(folder===config.sourceFolder)return false;
@@ -732,6 +810,7 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
   if(configuring)return;
   if(!native()){setStatus('error','Синхронизация доступна только в установленном приложении.');return}
   if(config){
+   if(replacingPassword){await replacePassword();return}
    configuring=true;paint(false);
    try{await commitFolder();setStatus('busy','Синхронизация данных…');positionOutbox.resume();await controller.syncNow()}
    catch(e){setStatus('error',e.message||String(e))}
@@ -739,10 +818,10 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
    return
   }
   let endpoint,user=$('davuser').value.trim(),password=$('davpass').value;
-  try{endpoint=normalizeEndpoint($('davurl').value.trim());if(!user||!password)throw Error()}catch{setStatus('error','Укажите HTTPS-адрес, пользователя и пароль приложения.');return}
-  configuring=true;setStatus('busy','Проверяем HTTPS-адрес…');paint(false);
+  try{endpoint=normalizeEndpoint($('davurl').value.trim());if(!user||!validPassword(password))throw Error()}catch{setStatus('error','Укажите HTTPS-адрес, пользователя и пароль приложения.');return}
+  configuring=true;invalidateAddress();setStatus('busy','Проверка HTTPS…');paint(false);
   try{
-   let folder=normalizeFolder($('davfolder').value,endpoint);await probeAddress(endpoint);setStatus('busy','Подключение…');
+   let folder=normalizeFolder($('davfolder').value,endpoint);await probeAddress(endpoint,true);setStatus('busy','Подключение…');
    let c={endpoint,user,stored:false,secret:password,sourceFolder:folder};
    // Check authentication before switching away from the offline library.
    check(await requestFor(c,()=>configuring&&!config)('PROPFIND',''),[207,404],'проверка доступа');
@@ -756,11 +835,11 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
  };
  async function disconnect(){
    if(configuring)return;
-   let old=config;if(!old&&!secure)return;
+   replacingPassword=false;invalidateAddress();let old=config;if(!old&&!secure)return;
    controller.stop();if(old)clearPositionCache(old.store||store);cancelPull();positionEvents.clear();positionOutbox.adopt(null);positionNotice.clear();focusBook=null;positionState='idle';positionKind='idle';retryPosition=null;
    try{
     if(old?.stored||!old)await invoke('reader_vault_clear');
-    config=null;$('davimportstatus').hidden=true;await profile(null,{localOnly:true});saveViewScope(null);sessionSecret='';$('davurl').value='';$('davuser').value='';$('davpass').value='';$('davfolder').value='';
+    config=null;clearTimeout(uploadTimer);void paintUploads();$('davimportstatus').hidden=true;await profile(null,{localOnly:true});saveViewScope(null);sessionSecret='';$('davurl').value='';$('davuser').value='';$('davpass').value='';$('davfolder').value='';
     setStatus('idle','Синхронизация отключена. Книги не удалены.');void Promise.resolve(refresh()).catch(()=>{});
    }catch{if(old)activate(old,false);setStatus('error','Не удалось удалить данные входа. Попробуйте ещё раз.')}
    paint()
@@ -768,5 +847,5 @@ export function attachAutoSync({store,profile=async()=>store,refresh=async()=>{}
  $('davdisconnect').onclick=disconnect;paint();
  let poll=setInterval(()=>{if(!document.hidden&&controller.configured())resume()},60000);window.addEventListener('pagehide',()=>{clearInterval(poll)},{once:true});
  function showOpenFallback(id,retry){focusBook=id;showPosition(id,navigator.onLine===false?'offline':'error',{detail:'Открыто сохранённое на устройстве место. Проверьте сеть и повторите синхронизацию.',persistent:true,retry})}
- return {start,resume,changed,openImportSettings:()=>{if(config&& !dialog.open){btn.click();$('davimport').focus({preventScroll:true});return true}return false},refreshShelfNow:()=>config&&!configuring&&!document.hidden ? controller.syncNow():Promise.resolve(false),flush,bookClosed,beforeOpen,setReading,deferPosition,showOpenFallback,disconnect,configured:controller.configured,sourceScopeKey,pendingDeletion,prepareDeletion,confirmDeletion,cancelDeletion};
+ return {start,resume,changed,canAddManualFile,addManualFile,uploadBusy:()=>uploadPreparing||!!config&&uploadRuns.has(config.accountKey),openImportSettings:()=>{if(config&& !dialog.open){btn.click();$('davimport').focus({preventScroll:true});return true}return false},refreshShelfNow:()=>config&&!configuring&&!document.hidden ? controller.syncNow():Promise.resolve(false),flush,bookClosed,beforeOpen,setReading,deferPosition,showOpenFallback,disconnect,configured:controller.configured,sourceScopeKey,pendingDeletion,prepareDeletion,confirmDeletion,cancelDeletion};
 }

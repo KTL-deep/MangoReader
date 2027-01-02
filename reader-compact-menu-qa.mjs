@@ -38,7 +38,7 @@ try {
  check(await p.locator('body>header').isHidden(),lab+' no old top toolbar');
  if(cfg.reduce)check(await p.locator('#reader-menu').evaluate(x=>getComputedStyle(x).animationName==='none'),lab+' reduced motion');
  await p.waitForTimeout(190);await shot(p,'menu-'+cfg.w+(cfg.dark?'-dark':'-light'));
- await p.locator('#aa').click();await p.waitForTimeout(190);g=await geom(p,'#tools');check(g.fit&&!g.overflow&&(cfg.mobile?g.y>cfg.h*.35&&Math.abs(g.y+g.h-cfg.h)<1:g.x>cfg.w*.5&&g.y<80),lab+' compact settings correct anchor '+JSON.stringify(g));
+ await p.locator('#aa').click();await p.waitForTimeout(190);g=await geom(p,'#tools');const button=await geom(p,'#reader-menu-toggle');check(g.fit&&!g.overflow&&(cfg.mobile?g.y>cfg.h*.35&&Math.abs(g.y+g.h-cfg.h)<1:Math.abs(g.x+g.w-button.x-button.w)<2&&Math.abs(g.y+g.h-button.y+4)<3),lab+' compact settings correct footer anchor '+JSON.stringify(g));
  check(await p.locator('#tools .reader-themes button:visible').count()===4&&await p.locator('#tools .reader-adjustments button:visible').count()===3,lab+' all four page themes and three values');
  await shot(p,'settings-'+cfg.w+(cfg.dark?'-dark':'-light'));
  const sz=Number(await p.locator('#size').inputValue());await p.locator('#size-up').click();check(Number(await p.locator('#size').inputValue())===sz+1&&await p.locator('#size-value').textContent()===(sz+1)+' px',lab+' A+ live size');
@@ -72,7 +72,7 @@ try {
  if(cfg.mobile){await p.evaluate(()=>window.mangoAndroidBack());check(await p.locator('#reader-menu').isHidden()&&await p.locator('#reader').isVisible(),lab+' Back dismisses popup first');await p.evaluate(()=>window.mangoAndroidBack())}
  else{await p.keyboard.press('Escape')}
  await p.waitForSelector('#library:not([hidden])');check(await p.evaluate(()=>{let a=JSON.parse(localStorage.getItem('prefs'));return a.margin==='10'&&a.font==='Inter'&&a.line==='1.8'&&a.paper==='paper'&&(!a.spread||a.spread==='one')}),lab+' settings persisted');
- await load(p,pdf);await settings(p);check(await p.locator('#pdfzoom').isVisible()&&await p.locator('.reader-type-row').isHidden()&&await p.locator('[data-reader-adjust=margin]').isHidden()&&await p.locator('#reading-mode').isHidden()&&await p.locator('[data-reader-adjust=brightness]').isEnabled(),lab+' PDF native sheet zoom and brightness only');
+ await load(p,pdf);await settings(p);check(await p.locator('#pdfzoom').isVisible()&&await p.locator('.reader-type-row').isHidden()&&await p.locator('[data-reader-adjust=margin]').isHidden()&&await p.locator('#reading-mode').isVisible()&&await p.locator('[data-reader-adjust=brightness]').isEnabled(),lab+' PDF native sheet zoom and brightness only');
  check(await p.locator('#page canvas').count()===1&&await p.locator('#page .pdf-textlayer span').count()>0,lab+' PDF original sheet intact');
  if(cfg.mobile)await p.evaluate(()=>window.mangoAndroidBack());else await p.keyboard.press('Escape');await menu(p);await p.locator('#find').click();await p.locator('#query').fill('Original native PDF');await p.locator('#runfind').click();await p.locator('#results button').click();await p.waitForFunction(()=>CSS.highlights.get('mango-book-search')?.size);check(await p.locator('#page canvas').count()===1,lab+' PDF result highlights over source sheet');
  check(errors.length===0,lab+' no uncaught runtime errors');await ctx.close()

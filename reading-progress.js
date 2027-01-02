@@ -14,10 +14,12 @@ export function readingStatus(m){
  return ''
 }
 export const matchesReadingFilter=(m,filter)=>filter==='Отложено'?m?.state===filter:!filter||readingStatus(m)===filter;
-export function pdfReadingProgress(index,total){
- if(!positive(index)||!Number.isFinite(total)||total<=1)return 0;
+export const pdfPositionFraction=m=>m?.leaf?.layout==='pdf-page-v1'&&m.leaf.chapter===m.idx&&Number.isFinite(m.leaf.r)?Math.max(0,Math.min(1,m.leaf.r)):0;
+export const pdfPositionLeaf=(idx,fraction=0)=>({chapter:idx,p:0,c:0,r:Math.round(Math.max(0,Math.min(1,Number(fraction)||0))*10000)/10000,layout:'pdf-page-v1'});
+export function pdfReadingProgress(index,total,fraction=0){
+ if(!Number.isFinite(index)||index<0||!Number.isFinite(total)||total<=1)return 0;
  if(index>=total-1)return 100;
- return Math.min(99,Math.max(0,Math.floor(100*index/(total-1))))
+ return Math.min(99,Math.max(0,Math.floor(100*(index+Math.max(0,Math.min(1,Number(fraction)||0)))/(total-1))))
 }
 // Preserve the integer synchronized progress protocol, but derive display
 // precision from the existing character anchor or exact PDF sheet. The
@@ -42,7 +44,7 @@ export const progressAnchorKey=m=>JSON.stringify([m?.idx??0,m?.y??0,m?.readPct??
 export function preciseReadingProgress(m,geometry=m?.progressGeometry){
  const raw=validPercent(m?.readPct);if(raw>=100)return 100;
  if(!raw&&!readingStatus(m))return 0;
- if(String(m?.ext).toLowerCase()==='pdf'&&Number.isInteger(m.idx)&&Number.isInteger(m.parts)&&m.parts>1)return Math.max(0,Math.min(99.9,100*m.idx/(m.parts-1)));
+ if(String(m?.ext).toLowerCase()==='pdf'&&Number.isInteger(m.idx)&&Number.isInteger(m.parts)&&m.parts>1)return Math.max(0,Math.min(99.9,100*(m.idx+pdfPositionFraction(m))/(m.parts-1)));
  // The chapter/paragraph/character anchor is authoritative. If a legacy row
  // has only its integer percent, do not invent sub-percent precision.
  const detail=(m?.leaf&&Number.isInteger(m.leaf.p)||m?.idx>0)?textProgressAt(geometry,m.idx??0,m.leaf):null;

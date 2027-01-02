@@ -8,7 +8,7 @@ permissions:
 jobs:
   source:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -20,14 +20,28 @@ jobs:
       - run: npm run build
       - name: Search highlight UI regression
         run: CHROME_PATH="$(command -v google-chrome)" node book-search-qa.mjs
+      - name: PDF native layout, gestures, navigation, and annotations
+        run: |
+          CHROME_PATH="$(command -v google-chrome)" node pdf-render-zoom-qa.mjs
+          CHROME_PATH="$(command -v google-chrome)" node pdf-navigation-qa.mjs
+          CHROME_PATH="$(command -v google-chrome)" node pdf-annotations-qa.mjs
+          CHROME_PATH="$(command -v google-chrome)" node pdf-position-qa.mjs
+          CHROME_PATH="$(command -v google-chrome)" node pdf-performance-qa.mjs
       - name: Compact reading menu and quote capture regression
         run: CHROME_PATH="$(command -v google-chrome)" node reader-compact-menu-qa.mjs
+      - name: Explicit source upload, offline outbox, and folder isolation
+        run: |
+          CHROME_PATH="$(command -v google-chrome)" node source-upload-qa.mjs
+          CHROME_PATH="$(command -v google-chrome)" node manual-book-import-0120-qa.mjs
+          CHROME_PATH="$(command -v google-chrome)" node dav-0112-network-qa.mjs
       - name: Collection autocomplete and scoped library regression
         run: CHROME_PATH="$(command -v google-chrome)" READER_COLLECTION_ONLY=390-dark,768-dark-scope node collection-suggestions-qa.mjs
       - name: Tablet reading menu sizes and touch gestures
         run: |
           CHROME_PATH="$(command -v google-chrome)" READER_TABLET_ONLY=600x960-dark node reader-tablet-menu-qa.mjs
           CHROME_PATH="$(command -v google-chrome)" READER_TABLET_ONLY=1024x667-light node reader-tablet-menu-qa.mjs
+      - name: Desktop reading panel anchor and short window
+        run: CHROME_PATH="$(command -v google-chrome)" READER_DESKTOP_ONLY=desktop-1180x760-light,desktop-320x480-dark node reader-desktop-menu-qa.mjs
       - name: Decimal progress and foreground display wake lock
         run: |
           CHROME_PATH="$(command -v google-chrome)" node reader-progress-qa.mjs

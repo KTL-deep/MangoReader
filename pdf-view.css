@@ -1,0 +1,48 @@
+/* PDF pages are fixed sheets, independent of text-book margins and fonts. */
+body.reading.pdf-reading main{padding-inline:clamp(8px,2vw,24px)}
+body.reading.pdf-reading #page{touch-action:pan-x pan-y;overscroll-behavior:contain}
+body.reading.pdf-reading .pdf-spread{gap:clamp(12px,3vw,34px)}
+/* The app disables overscroll globally. Permit vertical chaining through
+   the nested fixed-sheet wrappers to the reader viewport (not the OS/body). */
+body.reading.pdf-reading .pdf-wrap{touch-action:pan-x pan-y;overscroll-behavior-x:contain;overscroll-behavior-y:auto}
+body.reading.pdf-reading :is(.pdf-sheet,.pdf-textlayer){overscroll-behavior:auto}
+body.reading.pdf-reading .pdf-sheet{background:#fff;margin:0 auto}
+body.reading.pdf-reading .pdf-sheet canvas{box-shadow:none}
+body.reading.pdf-reading .pdf-pane:has(.pdf-sheet){min-width:0}
+
+body.reading.pdf-reading .pdf-stream{display:block;min-width:0}
+body.reading.pdf-reading .pdf-stream .pdf-pane{margin:0 0 12px}
+body.reading.pdf-reading .pdf-spacer{pointer-events:none}
+body.reading.pdf-reading .pdf-placeholder{background:color-mix(in srgb,#fff 90%,var(--page-bg))}
+body.reading.pdf-reading .pdf-page-error{background:color-mix(in srgb,var(--accent) 18%,#fff)}
+
+#reader-toc #toc-list[hidden],#pdf-navigation [hidden],#pdf-navigation[hidden]{display:none!important}
+.pdf-jump{display:grid;grid-template-columns:auto minmax(44px,1fr) auto auto;gap:6px;align-items:center;margin-bottom:10px;font:400 12px/1.35 Inter,sans-serif}
+#reader-toc .pdf-jump input{width:100%;min-width:0;height:44px;background:var(--reader-panel-surface);border:0;padding:6px 8px;color:var(--reader-panel-ink)}
+#reader-toc .pdf-jump button{height:44px;font-size:12px;padding:6px 9px;border:0;background:var(--reader-panel-surface)}
+#pdf-page-total{white-space:nowrap;color:var(--reader-panel-muted)}
+.pdf-nav-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:3px;background:var(--reader-panel-surface);border-radius:11px;margin-bottom:10px}
+#reader-toc .pdf-nav-tabs button{min-height:44px;border:0;border-radius:8px;font-size:13px;background:transparent;color:var(--reader-panel-muted)}
+#reader-toc .pdf-nav-tabs button[aria-pressed=true]{background:var(--reader-panel-bg);color:var(--reader-panel-ink);font-weight:600;box-shadow:0 1px 5px #0001}
+.pdf-thumbnail-range{display:flex;align-items:center;justify-content:space-between;font:400 12px Inter,sans-serif;color:var(--reader-panel-muted);margin-bottom:5px}
+#reader-toc .pdf-thumbnail-range button{min-width:44px;min-height:44px;background:transparent;border:0;padding:4px;font-size:22px;line-height:1}
+#reader-toc .pdf-thumbnail-range button:disabled{opacity:.35}
+.pdf-thumbnails{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;max-height:min(54dvh,430px);overflow:auto;overscroll-behavior:contain}
+#reader-toc .pdf-thumb{display:grid;grid-template-rows:minmax(76px,1fr) auto;gap:6px;min-width:0;padding:5px;border:1px solid var(--reader-panel-rule);border-radius:10px;background:var(--reader-panel-surface)}
+#reader-toc .pdf-thumb[aria-current=location]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.pdf-thumb-image{height:100px;display:grid;place-items:center;min-width:0;background:var(--reader-panel-bg);border-radius:6px;overflow:hidden}
+.pdf-thumb-image canvas{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
+#reader-toc .pdf-thumb small{font:500 11px Inter,sans-serif;color:var(--reader-panel-muted);letter-spacing:0}
+#pdf-nav-message{margin:8px 0;font:400 12px Inter,sans-serif;color:var(--reader-panel-muted)}
+@media(max-width:350px){.pdf-jump{gap:4px;font-size:11px}.pdf-thumbnails{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+#tools #pdfzoom .pdf-fit button{min-height:44px;font-size:12px;white-space:normal}
+#tools #pdfzoom .pdf-stepper{margin-top:8px;width:100%;height:44px}
+#tools #pdfzoom .pdf-stepper output{font-size:15px;letter-spacing:0}
+#page .pdf-quote-rects{position:absolute;inset:0;pointer-events:none;z-index:1;overflow:hidden}
+#page .pdf-quote-rects span{position:absolute;background:rgba(221,151,35,.28);pointer-events:none}
+#page .pdf-textlayer{z-index:2}
+#results .pdf-search-page{display:block;color:var(--reader-panel-muted);font:500 11px/1.35 Inter,sans-serif;margin-bottom:4px}
+
+#page .pdf-sheet canvas.pdf-sharp-tile{position:absolute;z-index:0;pointer-events:none;object-fit:fill;margin:0}
+#results .pdf-search-status{color:var(--reader-panel-muted);font:400 12px/1.35 Inter,sans-serif;padding:7px 4px}

@@ -65,13 +65,14 @@ fn supported_source(name:&str)->bool{
 // A DAV file/collection is only admitted through this logical route table.
 // The URL is formed from the explicitly entered endpoint, not response hrefs.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-enum Scope { Canonical, LegacyEntry, LegacySource }
+enum Scope { Canonical, LegacyEntry, LegacySource, SourceUpload }
 impl Scope {
     fn parse(value:Option<&str>)->Result<Self,&'static str>{
         match value.unwrap_or("canonical") {
             "canonical"=>Ok(Self::Canonical),
             "legacy-entry"=>Ok(Self::LegacyEntry),
             "legacy-source"=>Ok(Self::LegacySource),
+            "source-upload"=>Ok(Self::SourceUpload),
             _=>Err("Недопустимая область синхронизации")
         }
     }
@@ -110,6 +111,9 @@ fn route(path:&str)->Result<(Route,Option<String>),&'static str>{
     Err("Путь за пределами синхронизации")
 }
 fn allowed_method(route:Route,scope:Scope,method:&str)->Result<(),&'static str>{
+    if scope==Scope::SourceUpload {
+        return if route==Route::SourceBook&&method=="PUT"{Ok(())}else{Err("Ручное добавление разрешает только создание выбранной книги")}
+    }
     if matches!(route,Route::PositionCollection|Route::PositionRecord)&&scope!=Scope::Canonical{
         return Err("Позиции чтения доступны только в основной области синхронизации")
     }
@@ -177,11 +181,12 @@ fn target_named(endpoint:&str,path:&str,folder:Option<&str>,scope:Scope,name:&st
     let (kind,source)=route(path)?;
     if matches!(kind,Route::PositionCollection|Route::PositionRecord)&&scope!=Scope::Canonical{return Err("Позиции чтения доступны только в основной области синхронизации")}
 
+    if scope==Scope::SourceUpload&&(kind!=Route::SourceBook||folder.is_none()){return Err("Укажите файл и выбранную папку для ручного добавления")};
     let source_route=matches!(kind,Route::SourceList|Route::SourceBook);
     let segments=path_segments(&url)?;
     let root=nextcloud_root(&segments)?;
     if source_route {
-        if scope!=Scope::Canonical{return Err("Исходные книги запрашиваются относительно указанного адреса")}
+        if scope!=Scope::Canonical&&scope!=Scope::SourceUpload{return Err("Исходные книги запрашиваются относительно указанного адреса")}
         source_selected(&mut url,&segments,root,folder.unwrap_or("MangoReader"))?;
         let mut out=url.path_segments_mut().map_err(|_|"Некорректный адрес WebDAV")?;
         if let Some(name)=source{out.push(&name);}else{out.push("");}
@@ -514,6 +519,7 @@ pub async fn reader_dav(endpoint:String,user:String,password:String,path:String,
     let (kind,source)=route(&path)?;
     allowed_method(kind,scope,&method)?;
     check_conditions(&method,etag.as_deref(),immutable.unwrap_or(false))?;
+    if scope==Scope::SourceUpload&&(immutable!=Some(true)||etag.is_some()||confirm_delete==Some(true)){return Err("Ручное добавление должно создать новый файл без перезаписи".into())}
     if user.is_empty()||password.is_empty()||user.contains(':')||user.len()>512||password.len()>2048{return Err("Укажите пользователя и пароль приложения".into())}
     if payload.is_some()&&method!="PUT"{return Err("Данные допускаются только при загрузке файла".into())}
     if method=="DELETE"{
@@ -543,6 +549,7 @@ pub async fn reader_dav(endpoint:String,user:String,password:String,path:String,
         if s.len()>cap*4/3+8{return Err("Файл слишком большой".into())}
         let bytes=STANDARD.decode(s.as_bytes()).map_err(|_|"Некорректные данные загрузки")?;
         if bytes.len()>cap{return Err("Файл слишком большой".into())}
+        if scope==Scope::SourceUpload&&bytes.is_empty(){return Err("Пустая книга".into())}
         check_object_hash(&path,kind,&bytes)?;
         req=req.header(header::CONTENT_TYPE,if matches!(kind,Route::DeviceRecord|Route::PositionRecord){"application/json"}else{"application/octet-stream"}).body(bytes);
         if immutable.unwrap_or(false){req=req.header(header::IF_NONE_MATCH,"*")}
@@ -631,6 +638,28 @@ mod tests {
         assert!(target_with_source("https://example.test/remote.php/dav/files/tim/","source-list",Some("../private")).is_err());
         for url in ["http://localhost","https://u:p@example.test/","https://example.test/?password=abc","file:///tmp"] {assert!(target(url,"").is_err())}
         for path in ["../secret","books/%2e%2e.bin","books/a.bin?x","books/sub/a.bin","foo","https://else.test/","source/%2e%2e.epub","source/%2e%2e%2Fsecret.epub","source/dir%5Csecret.pdf","source/file.exe","source/.secret.epub","source/file%00.epub"] {assert!(target("https://example.test/",path).is_err())}
+    }
+    #[test] fn explicit_source_upload_only_creates_in_selected_folder(){
+        let root="https://fixture.invalid/remote.php/dav/files/demo/";
+        let path="source/%D0%9A%D0%BD%D0%B8%D0%B3%D0%B0%20A%23.txt";
+        assert_eq!(target_scoped(root,path,Some("Books/Reading"),Scope::SourceUpload).unwrap().as_str(),"https://fixture.invalid/remote.php/dav/files/demo/Books/Reading/%D0%9A%D0%BD%D0%B8%D0%B3%D0%B0%20A%23.txt");
+        assert!(target_scoped(root,path,None,Scope::SourceUpload).is_err());
+        assert!(target_scoped(root,"source/%2e%2e%2FSecret.txt",Some("Books"),Scope::SourceUpload).is_err());
+        assert!(target_scoped(root,"source-list",Some("Books"),Scope::SourceUpload).is_err());
+        assert!(target_scoped(root,"devices",Some("Books"),Scope::SourceUpload).is_err());
+        assert!(allowed_method(Route::SourceBook,Scope::SourceUpload,"PUT").is_ok());
+        assert!(allowed_method(Route::SourceBook,Scope::Canonical,"PUT").is_err());
+        for method in ["GET","HEAD","DELETE","MOVE","COPY","PROPFIND"]{assert!(allowed_method(Route::SourceBook,Scope::SourceUpload,method).is_err());}
+        assert!(allowed_method(Route::ManagedBook,Scope::SourceUpload,"PUT").is_err());
+        assert!(allowed_method(Route::SourceList,Scope::SourceUpload,"PUT").is_err());
+        tauri::async_runtime::block_on(async{
+            for (tag,immutable) in [(Some(r#""old""#),Some(false)),(None,Some(false)),(None,None)]{
+                let result=reader_dav(root.into(),"demo".into(),"synthetic".into(),path.into(),"PUT".into(),Some(STANDARD.encode(b"fixture")),tag.map(str::to_owned),immutable,Some("Books".into()),Some("source-upload".into()),None,None).await;
+                assert!(result.is_err());
+            }
+            let empty=reader_dav(root.into(),"demo".into(),"synthetic".into(),path.into(),"PUT".into(),Some(String::new()),None,Some(true),Some("Books".into()),Some("source-upload".into()),None,None).await;
+            assert!(empty.unwrap_err().contains("Пустая книга"));
+        });
     }
     #[test] fn canonical_and_legacy_scopes(){
         let root="https://example.test/nc/remote.php/dav/files/tim/";

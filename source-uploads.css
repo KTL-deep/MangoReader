@@ -1,0 +1,9 @@
+/* Explicit pending source uploads, independent of automatic reading-data sync. */
+#source-uploads:not([hidden]){display:grid;gap:6px;margin:10px 0 14px;padding:12px;border:1px solid var(--rule);border-radius:13px;background:var(--surface)}
+#source-uploads h3{margin:0 0 5px;font:600 13px/1.3 Inter,sans-serif}
+#source-uploads .source-upload-row{display:flex;align-items:center;gap:7px;min-width:0;padding:5px 0}
+#source-uploads .source-upload-text{display:grid;gap:3px;min-width:0;flex:1;font:500 12px/1.3 Inter,sans-serif;overflow-wrap:anywhere}
+#source-uploads .source-upload-text small{font:400 11px/1.35 Inter,sans-serif;letter-spacing:0;color:var(--mute)}
+#source-uploads button{flex:none;padding:6px 9px;min-height:44px;font:500 11px/1.2 Inter,sans-serif;white-space:nowrap}
+#source-uploads button:disabled{opacity:.45}
+@media(max-width:350px){#source-uploads .source-upload-row{flex-wrap:wrap}#source-uploads .source-upload-text{flex-basis:100%}#source-uploads button{flex:1}}

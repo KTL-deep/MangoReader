@@ -1,3 +1,4 @@
+import {cleanPdfRects} from './pdf-anchors.js';
 // Versioned book merge. The visible v1 fields are projections of the durable v2 registers.
 // Vector clocks determine causality; concurrent values have a deterministic tie-breaker.
 // Physical device clocks are compatibility hints only, not a proof of causal order.
@@ -151,9 +152,9 @@ function cleanQuote(q,parts=0){
  const parents=[...new Set(bounded(q.parents).filter(x=>typeof x==='string').map(x=>text(x,100)))];
  const ancestors=[...new Set([...bounded(q.legacyAncestors).filter(x=>typeof x==='string').map(x=>text(x,100)),...parents.filter(x=>!parseDot(x))])].sort(cmp);
  if(ancestors.length>MAX_ITEMS)throw Error('Слишком много исторических ревизий цитаты');
- const revision=qClock(q.revision,rev,parents);
+ const revision=qClock(q.revision,rev,parents),pdfRects=cleanPdfRects(q.pdfRects);
  return {id,lineage,rev,parents,legacyAncestors:ancestors,revision,
- idx:maxIdx(q.idx,parts),p:num(q.p)||0,start:num(q.start)||0,end:num(q.end)||0,text:text(q.text,10000),comment:text(q.comment,100000)};
+ idx:maxIdx(q.idx,parts),p:num(q.p)||0,start:num(q.start)||0,end:num(q.end)||0,text:text(q.text,10000),comment:text(q.comment,100000),...(pdfRects.length?{pdfRects}:{})};
 }
 export function markQuote(q,actor){
  if(q.revision)return q;
@@ -178,10 +179,13 @@ export function reviseQuote(q,comment,actor){
 }
 const quotePayload=q=>canonical([q.idx,q.p,q.start,q.end,q.text,q.comment]);
 const quoteIdentity=q=>canonical([q.lineage,q.rev,quotePayload(q)]);
+const quoteAnchor=q=>canonical([q.idx,q.p,q.start,q.end,q.text]);
+function bestRects(a,b){if(!a?.length)return b;if(!b?.length)return a;return cmp(canonical(a),canonical(b))>=0?a:b}
 const digest=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
 function enrichQuote(a,b){
  // Same event from old and new clients: keep complete vector context.
  const q=cmp(canonical(a),canonical(b))>=0?{...a}:{...b};
+ const rects=bestRects(a.pdfRects,b.pdfRects);if(rects?.length)q.pdfRects=rects;
  q.parents=[...new Set([...a.parents,...b.parents])].sort(cmp);
  q.legacyAncestors=[...new Set([...a.legacyAncestors,...b.legacyAncestors])].sort(cmp);
  if(q.parents.length>MAX_ITEMS||q.legacyAncestors.length>MAX_ITEMS)throw Error('Слишком много исторических ревизий цитаты');
@@ -197,7 +201,8 @@ async function mergeQuotes(a,b,parts){
  }
  const result=[];let conflicts=0;
  for(const [lineage,group] of [...groups].sort((a,b)=>cmp(a[0],b[0]))){
-  const candidates=[...group.values()],ancestors=new Set(),causal=new Map();
+  const candidates=[...group.values()],ancestors=new Set(),causal=new Map(),rectsByAnchor=new Map();
+  for(const q of candidates)if(q.pdfRects?.length){const k=quoteAnchor(q);rectsByAnchor.set(k,bestRects(rectsByAnchor.get(k),q.pdfRects))}
   // Collect context of each distinct revision, then compare candidates. No
   // quadratic scan of all revisions is needed in the common single-lineage case.
   for(const q of candidates){
@@ -213,7 +218,7 @@ async function mergeQuotes(a,b,parts){
   active.sort((x,y)=>cmp(quoteIdentity(x),quoteIdentity(y)));
   conflicts+=Math.max(0,new Set(active.map(q=>q.comment)).size-1);
   for(let i=0;i<active.length;i++){
-   const q=active[i];
+   const q=active[i],rects=rectsByAnchor.get(quoteAnchor(q));if(rects?.length)q.pdfRects=rects;
    q.id=i===0&&lineage&&lineage.length<=80?lineage:'dav-'+await digest(quoteIdentity(q));result.push(q);
   }
  }
