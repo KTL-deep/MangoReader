@@ -1,5 +1,6 @@
 // Account-isolated local library. Files and records are never copied between profiles.
 import {mergeBook,restoreRecord} from './sync-merge.js';
+import {cacheableGeometry,progressAnchorKey} from './reading-progress.js';
 const BASE='mango-reader-v1',REGISTRY='mango-reader-profiles-v1',KEY=/^[a-f0-9]{64}$/;
 export function libraryDb(name=BASE){
  if(name!==BASE&&!/^mango-reader-account-[a-f0-9]{64}$/.test(name))return Promise.reject(Error('Некорректный профиль библиотеки'));
@@ -59,6 +60,12 @@ function localFlags(next,previous,manual=false){
  // These fields are local interpretation of the selected source. Never accept
  // them from remote metadata or include them in synchronized cleanBook.
  delete next.sourcePresence;delete next.sourceOnly;delete next.addedAt;
+ delete next.progressGeometry;delete next.progressMeasurement;
+ if(!next.deletedAt){
+  const geometry=cacheableGeometry(previous?.progressGeometry);
+  if(geometry)next.progressGeometry=geometry;
+  if(previous?.progressMeasurement?.key===progressAnchorKey(next))next.progressMeasurement=previous.progressMeasurement;
+ }
  // A device-local import timestamp, never copied from remote manifests or inferred for old records.
  if(Number.isSafeInteger(previous?.addedAt)&&previous.addedAt>0)next.addedAt=previous.addedAt;
  if(previous?.sourcePresence&&typeof previous.sourcePresence==='object')next.sourcePresence=structuredClone(previous.sourcePresence);
@@ -66,11 +73,12 @@ function localFlags(next,previous,manual=false){
  if(manual)next.sourceOnly=false;
  return next
 }
-async function mergePut(db,m,file,{manual=false}={}){
+async function mergePut(db,m,file,{manual=false,measurement=null}={}){
  m=structuredClone(m);
  for(let attempt=0;attempt<24;attempt++){
   const previous=await localOp(db,'books',s=>s.get(m.id));
   const next=localFlags(previous?(await mergeBook(previous,m)).book:m,previous,manual);
+  if(!next.deletedAt&&measurement?.key===progressAnchorKey(next)&&Number.isFinite(measurement.value))next.progressMeasurement=measurement;
   if(await cas(db,m.id,previous,next,file))return next
  }
  throw Error('Библиотека одновременно изменена в другом окне. Повторите операцию.')
@@ -95,13 +103,14 @@ function addSource(db,m,file,scopeKey){return new Promise((ok,no)=>{
    if(!verified){result='deleted';return}
    // Causally observe this tombstone before restoring. If it retained metadata,
    // preserve it; otherwise use the freshly parsed source record.
-   let live=restoreRecord({...m,...old},old);live=localFlags(live,old);setPresence(live,true,scopeKey);live.addedAt=Date.now();bs.put(live);fs.put(file,m.id);result='restored';return
+   let live=restoreRecord({...m,...old},old);live=localFlags(live,old);const g=cacheableGeometry(m.progressGeometry);if(g)live.progressGeometry=g;setPresence(live,true,scopeKey);live.addedAt=Date.now();bs.put(live);fs.put(file,m.id);result='restored';return
   }
   if(old){
-   if(verified){setPresence(old,true,scopeKey);bs.put(old)}
+   const geometry=cacheableGeometry(m.progressGeometry);
+   if(verified){setPresence(old,true,scopeKey);if(geometry)old.progressGeometry=geometry;bs.put(old)}
    let q=fs.get(m.id);q.onsuccess=()=>{if(q.result){result='duplicate';return}if(!old.addedAt){old.addedAt=Date.now();bs.put(old)}fs.put(file,m.id);result='repaired'};return
   }
-  const next=localFlags(structuredClone(m),null);if(verified)setPresence(next,true,scopeKey);next.addedAt=Date.now();bs.put(next);fs.put(file,m.id)
+  const next=localFlags(structuredClone(m),null),geometry=cacheableGeometry(m.progressGeometry);if(geometry)next.progressGeometry=geometry;if(verified)setPresence(next,true,scopeKey);next.addedAt=Date.now();bs.put(next);fs.put(file,m.id)
  }catch(e){fail=e;tx.abort()}};
  tx.oncomplete=()=>ok(result);tx.onerror=tx.onabort=()=>no(fail||tx.error||Error('Не удалось записать библиотеку'))
 })}
@@ -116,5 +125,5 @@ export function sourceVisible(m,scopeKey){
 }
 export function storeForDb(db){return {
  all:()=>localOp(db,'books',s=>s.getAll()),get:id=>localOp(db,'books',s=>s.get(id)),file:id=>localOp(db,'files',s=>s.get(id)),fileIds:()=>localOp(db,'files',s=>s.getAllKeys()),
- put:(m,file)=>mergePut(db,m,file),add:(m,file)=>mergePut(db,m,file),addManual:(m,file)=>mergePut(db,m,file,{manual:true}),addSource:(m,file,scopeKey)=>addSource(db,m,file,scopeKey),setSourcePresence:(id,present,scopeKey)=>sourcePresence(db,id,present,scopeKey),patch:(id,f)=>patch(db,id,f)
+ put:(m,file,options)=>mergePut(db,m,file,options),rememberProgressGeometry:(id,g)=>patch(db,id,m=>{if(cacheableGeometry(g))m.progressGeometry=g;return m}),add:(m,file)=>mergePut(db,m,file),addManual:(m,file)=>mergePut(db,m,file,{manual:true}),addSource:(m,file,scopeKey)=>addSource(db,m,file,scopeKey),setSourcePresence:(id,present,scopeKey)=>sourcePresence(db,id,present,scopeKey),patch:(id,f)=>patch(db,id,f)
 }}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {sortedShelf,normalizeShelfSort} from './library-sort.js';
-import {matchesReadingFilter,readingStatus,pdfReadingProgress,displayedProgress} from './reading-progress.js';
+import {matchesReadingFilter,readingStatus,pdfReadingProgress,displayedProgress,makeProgressGeometry,textProgressAt,preciseReadingProgress,progressAnchorKey} from './reading-progress.js';
 const books=[{id:'a',title:'Книга 10',author:'Борис',addedAt:2,lastRead:1,readPct:99.9},{id:'b',title:'Книга 2',author:'Анна',addedAt:1,lastRead:2,readPct:0},{id:'c',title:'Ёлка',author:'',readPct:100}];
 const ids=(field,direction)=>sortedShelf(books,{field,direction}).map(x=>x.id);
 assert.deepEqual(ids('title','asc'),['c','b','a']);
@@ -17,7 +17,17 @@ assert.equal(readingStatus({readPct:99.9}),'Читаю');
 assert.equal(readingStatus({readPct:100}),'Прочитано');
 assert.equal(matchesReadingFilter({readPct:0},'Читаю'),false);
 assert.equal(pdfReadingProgress(199,201),99);assert.equal(pdfReadingProgress(200,201),100);
-assert.equal(pdfReadingProgress(0,1),0);assert.equal(displayedProgress(99.9),99);
+assert.equal(pdfReadingProgress(0,1),0);assert.equal(displayedProgress(99.9),'99,9');
+for(const [v,w] of [[0,'0,0'],[.045,'0,0'],[.06,'0,1'],[12.44,'12,4'],[99.96,'99,9'],[100,'100,0']])assert.equal(displayedProgress(v),w);
+const g=makeProgressGeometry({chap:[{p:['a'.repeat(10000)]},{p:['b'.repeat(10000)]}]});
+assert.equal(textProgressAt(g,0,{p:0,c:2480}),12.4);
+assert.equal(displayedProgress(preciseReadingProgress({idx:0,readPct:12,leaf:{p:0,c:2480,spread:1},progressGeometry:g})),'12,4');
+assert.equal(displayedProgress(preciseReadingProgress({ext:'pdf',idx:199,parts:201,readPct:99})),'99,5');
+assert.equal(displayedProgress(preciseReadingProgress({ext:'pdf',idx:9998,parts:10000,readPct:99})),'99,9');
+const measured={idx:0,readPct:12,leaf:{p:0,c:2480,spread:1}};
+measured.progressMeasurement={key:progressAnchorKey(measured),value:12.4};assert.equal(preciseReadingProgress(measured),12.4);
+assert.equal(preciseReadingProgress({...measured,leaf:{p:0,c:2500,spread:2}}),12);
+assert.equal(preciseReadingProgress({...measured,readPct:0,idx:0,leaf:null,y:0}),0);
 for(const readPct of [0,0.1,50,100]){
  assert.ok(matchesReadingFilter({state:'Отложено',readPct},'Отложено'));
  assert.equal(matchesReadingFilter({state:'Читаю',readPct},'Отложено'),false);

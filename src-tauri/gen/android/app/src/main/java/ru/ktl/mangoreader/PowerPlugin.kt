@@ -12,6 +12,8 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 @InvokeArg
 class BrightnessArgs { var percent: Int? = null }
+@InvokeArg
+class KeepAwakeArgs { var enabled: Boolean = false }
 @TauriPlugin
 class PowerPlugin(private val activity: Activity): Plugin(activity) {
     @Command fun brightness(invoke: Invoke) {
@@ -25,6 +27,17 @@ class PowerPlugin(private val activity: Activity): Plugin(activity) {
                 activity.window.attributes=params
                 invoke.resolve(JSObject())
             } catch (_: Exception) { invoke.reject("Яркость окна недоступна") }
+        }
+    }
+    @Command fun keepAwake(invoke: Invoke) {
+        val enabled = try { invoke.parseArgs(KeepAwakeArgs::class.java).enabled }
+        catch (_: Exception) { invoke.reject("Некорректный режим экрана"); return }
+        activity.runOnUiThread {
+            try {
+                val result = JSObject()
+                result.put("active", (activity as? MainActivity)?.setReaderKeepAwake(enabled) ?: false)
+                invoke.resolve(result)
+            } catch (_: Exception) { invoke.reject("Режим экрана недоступен") }
         }
     }
     @Command fun level(invoke: Invoke) {

@@ -40,8 +40,32 @@ try{for(const cfg of [{label:'desktop-spread',width:1160,height:740,dark:false,f
  check(cfg.flow==='scroll'?s.matchedChapter==='1'&&s.scrollTop>cfg.height:s.renderedIndex===1&&s.scrollLeft>cfg.width,cfg.label+' jumps to exact place deep in chapter');
  check(!s.quoteButtonVisible&&await p.locator('#quote').isHidden(),cfg.label+' find does not create selection or quote');
  if(process.env.READER_SHOTS)await p.screenshot({path:path.join(process.env.READER_SHOTS,cfg.label+'.png')});
+ await p.waitForTimeout(500);check(!!await hitState(p),cfg.label+' result stays visible long enough after navigation');
+ await p.mouse.click(cfg.width/2,cfg.height/3);await p.waitForFunction(()=>!CSS.highlights?.has('mango-book-search')&&!document.querySelector('.book-search-fallback'));
+ check(!await hitState(p),cfg.label+' ordinary center tap clears search highlighting');
+ await find(p,'тихий лист',cfg.mobile);await p.waitForFunction(()=>document.querySelectorAll('#results button').length===3);await p.locator('#results button').nth(2).click();await hasHit(p);
+ await p.mouse.move(cfg.width/2,cfg.height/3);await p.mouse.wheel(0,200);await p.waitForFunction(()=>!CSS.highlights?.has('mango-book-search')&&!document.querySelector('.book-search-fallback'));
+ check(!await hitState(p),cfg.label+' wheel or scroll clears search highlighting');
+ await find(p,'тихий лист',cfg.mobile);await p.waitForFunction(()=>document.querySelectorAll('#results button').length===3);await p.locator('#results button').nth(2).click();await hasHit(p);
+ if(cfg.label==='desktop-spread'){
+  await p.waitForTimeout(2600);await find(p,'тихий лист',cfg.mobile);await p.locator('#results button').first().click();await hasHit(p);await p.waitForTimeout(2300);
+  check((await hitState(p))?.text==='ТИХИЙ ЛИСТ',cfg.label+' old timer cannot remove the newest match');
+  await p.waitForFunction(()=>!CSS.highlights?.has('mango-book-search')&&!document.querySelector('.book-search-fallback'),{},{timeout:4200});
+  check(!await hitState(p),cfg.label+' automatic timeout removes the newest match without navigation');
+ }
+ if(cfg.fallback){
+  // Select an overlapping genuine quote while the temporary fallback wrapper
+  // is present, let it expire, and verify exact selection survives cleanup.
+  await p.evaluate(()=>{let marks=[...document.querySelectorAll('.book-search-fallback')],r=new Range();r.setStartBefore(marks[0]);r.setEndAfter(marks.at(-1));let s=getSelection();s.removeAllRanges();s.addRange(r)});
+  await p.waitForSelector('#capture:not([hidden])');await p.waitForFunction(()=>!document.querySelector('.book-search-fallback'),{},{timeout:7000});
+  check((await p.evaluate(()=>getSelection().toString())).replace(/\s/g,'')==='Тихийлист',cfg.label+' fallback expiry retains real quote text selection');
+  await p.locator('#quote').click();await p.waitForFunction(()=>!document.querySelector('#capture:not([hidden])'));
+  await p.locator('#page mark:not(.book-search-fallback)').first().waitFor({state:'attached'});check(await p.locator('#page mark:not(.book-search-fallback)').count()>=1,cfg.label+' quoted text stored independently from transient highlight');
+ }
  await find(p,'небылица',cfg.mobile);check(!await hitState(p),cfg.label+' new query clears old mark');await p.waitForFunction(()=>document.querySelector('#results p')?.textContent.includes('нет'));await p.locator('#query').fill('тихий лист');await p.locator('#query').press('Enter');await p.locator('#results button').first().click();await hasHit(p);s=await hitState(p);check(s.text==='ТИХИЙ ЛИСТ'&&s.visible,cfg.label+' changing result moves mark to first chapter');
  await p.evaluate(()=>window.mangoAndroidBack());await p.waitForSelector('#library:not([hidden])');check(!await hitState(p),cfg.label+' closed book retains no search mark');
  await open(p,pdfBook());await find(p,'last phrase',cfg.mobile);await p.waitForSelector('#results button');await p.locator('#results button').click();await hasHit(p);s=await hitState(p);check(s.text.replace(/\s/g,'')==='Lastphrase'&&s.inside&&s.visible,cfg.label+' phrase across real PDF text spans is marked over canvas: '+JSON.stringify(s));
+ await p.mouse.click(cfg.width/2,cfg.height/2);await p.waitForFunction(()=>!CSS.highlights?.has('mango-book-search')&&!document.querySelector('.book-search-fallback'));
+ check(!await hitState(p),cfg.label+' PDF ordinary tap clears only search paint');
  check(errors.length===0,cfg.label+' no runtime errors');await ctx.close();
 }console.log(count+' checks passed.')}finally{await browser.close();server.close()}

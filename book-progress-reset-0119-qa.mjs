@@ -4,7 +4,7 @@ import {positionProjection,mergePositionProjections,projectPositionIntoBook,posi
 import {createPositionOutbox} from './position-outbox.js';
 const dist=path.resolve(process.env.READER_QA_DIST||'dist'),id='a'.repeat(64),state='Отложено';
 const fixture={id,title:'Синтетическая книга',author:'Тест',ext:'txt',fileName:'Test.txt',parts:8,idx:4,y:350,anchor:9,dy:-4,leaf:{p:7,c:12,chapter:4,spread:3,r:.6},readPct:75,syncPositionAt:37,lastRead:39,state,collection:'Классика',tags:['Тег'],bookmarks:[{id:'p',idx:3,p:2}],quotes:[{id:'q',text:'Цитата',comment:'Комментарий'}],addedAt:13};
-const modules=new Set(['local-library.js','sync-merge.js']);
+const modules=new Set(['local-library.js','sync-merge.js','reading-progress.js']);
 const server=createServer(async(req,res)=>{try{
  const u=new URL(req.url,'http://localhost');if(u.pathname==='/seed')return res.setHeader('content-type','text/html').end('<!doctype html><meta charset="utf-8">');
  const name=u.pathname.split('/').pop(),file=u.pathname.startsWith('/qa/')&&modules.has(name)?path.resolve(name):path.resolve(dist,'.'+(u.pathname==='/'?'/index.html':u.pathname));
@@ -24,7 +24,7 @@ try{let saved;
  return {boxes,width:r.width,fit:r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&card.scrollWidth<=card.clientWidth+1}});
  assert(bounds.fit&&bounds.width<=369,JSON.stringify(bounds));assert.deepEqual(bounds.boxes[0],bounds.boxes[1]);assert.deepEqual(bounds.boxes[1],bounds.boxes[2]);
  await p.locator('#resetprogress').click();await p.locator('#cancelresetprogress').click();assert.equal((await latest(p)).x.readPct,75);assert(await p.locator('#bookinfo').evaluate(x=>x.open));
- await p.locator('#resetprogress').click();await p.locator('#confirmresetprogress').click();await p.waitForFunction(()=>!document.querySelector('#bookinfo').open&&document.querySelector('.tile-progress')?.textContent==='0%');
+ await p.locator('#resetprogress').click();await p.locator('#confirmresetprogress').click();await p.waitForFunction(()=>!document.querySelector('#bookinfo').open&&document.querySelector('.tile-progress')?.textContent==='0,0%');
  const {x,size}=await latest(p);saved=x;assert.equal(size,12);for(const field of ['title','tags','quotes','bookmarks','state','collection','parts','lastRead','addedAt'])assert.deepEqual(x[field],fixture[field],field);
  assert.deepEqual([x.idx,x.y,x.anchor,x.dy,x.readPct,x.leaf],[0,0,null,0,0,null]);assert.notEqual(positionToken(x),positionToken(fixture));assert(x.syncPositionAt>fixture.syncPositionAt);
  await p.reload();await p.waitForSelector('.tile-open');assert.equal((await latest(p)).x.readPct,0);await p.locator('[data-state="Читаю"]').click();await p.waitForFunction(()=>document.querySelectorAll('.tile-open').length===0);await p.locator('[data-state="Отложено"]').click();await p.waitForSelector('.tile-open');console.log('PASS actual three-dot book menu, aligned fields, cancel, reset, preserved annotations/status, reload, reading and deferred filters '+width+' '+(dark?'dark':'light'));

@@ -1,4 +1,6 @@
 import {attachQuoteCapture} from './quote-capture.js';
+import {createReadingWakeLock} from './reading-wake-lock.js';
+import {attachTimerPicker,timerState,startTimer,clearTimer,toggleTimer,countdownText,clockText} from './reader-timer.js';
 import {attachReadingMenu} from './reader-menu.js';import './reader-menu.css';
 import {attachBookSearch} from './book-search.js';
 import {attachBookProgressReset} from './book-progress-reset.js';
@@ -9,12 +11,13 @@ import {installSelectMenus} from './select-menu.js';
 import {attachAutoSync} from './sync-auto.js';
 import {attachReaderUpdater} from './reader-update.js';
 import {setupShelfSort} from './library-sort.js';
-import {matchesReadingFilter,pdfReadingProgress,displayedProgress} from './reading-progress.js';
+import {matchesReadingFilter,pdfReadingProgress,displayedProgress,makeProgressGeometry,cacheableGeometry,textProgressAt,preciseReadingProgress,progressAnchorKey} from './reading-progress.js';
 import {markQuote,reviseQuote,bumpPosition,patchMetadata,toggleBookmark,deleteRecord,restoreRecord,positionToken,positionProjection} from './sync-merge.js';
 import {libraryDb,activeLibraryName,profileName,activateLibraryName,localOp,storeForDb,sourceVisible} from './local-library.js';
 import {setFilter,matches,tagsOf,tagChips,key as tagKey} from './tags.js';import {paintShelf} from './shelf.js';import {preparePdfPages,commitPdfPages,resizePdfPages} from './pdf-pages.js';import '@fontsource/inter/400.css';import '@fontsource/inter/600.css';import {renderRich} from './rich.js';import {readFile} from './books.js';
 const $=id=>document.getElementById(id),el=(tag,s)=>Object.assign(document.createElement(tag),{textContent:s}),on=(id,fn)=>$(id).onclick=fn,msg=s=>{$('msg').textContent=s;let el=$('library-msg');if(el){el.textContent=s;el.hidden=!s}};
-let readerMenu;let openingBook=false,positionIntent=false,autoStartPromise=null;let db,book,meta,idx=0,gen=0,selected,opening=0,prefs={};try{prefs=JSON.parse(localStorage.getItem('prefs')||'{}')}catch{}
+const readingWake=createReadingWakeLock({native:window.__TAURI_INTERNALS__?async enabled=>{const {invoke}=await import('@tauri-apps/api/core');return invoke('reader_keep_awake',{enabled})}:null,requestScreen:()=>navigator.wakeLock?.request('screen')});
+let readerMenu,timerPicker;let openingBook=false,positionIntent=false,autoStartPromise=null;let db,book,meta,idx=0,gen=0,selected,opening=0,prefs={};try{prefs=JSON.parse(localStorage.getItem('prefs')||'{}')}catch{}
 let fontDb,localStore,profileSwitching=false,lastClosedBook=null,readingSession=null,renderedShelfScope,renderedShelfDb,editBinding=null;
 const IMPORT_SCOPE_MESSAGE='Добавьте файл в выбранную папку Nextcloud. В настройках синхронизации нажмите «Импорт книг». Локальный импорт доступен без выбранной папки.';
 const currentScope=()=>autoSync.sourceScopeKey?.()||null;
@@ -43,14 +46,15 @@ void initializeLibrary();
 async function inspectSourceBook(file,id){
  const b=await readFile(file);try{
   const ext=b.pdf?'pdf':file.name.toLowerCase().endsWith('.fb2.zip')?'fb2.zip':file.name.split('.').pop().toLowerCase();
-  return {id,title:b.title||file.name,author:b.author||'',ext,fileName:file.name,restoredAt:0,parts:b.pdf?b.pdf.numPages:b.chap.length,cover:b.cover||null,idx:0,y:0,readPct:0,quotes:[],bookmarks:[],syncPositionAt:0,state:'Читаю'}
+  return {id,title:b.title||file.name,author:b.author||'',ext,fileName:file.name,restoredAt:0,parts:b.pdf?b.pdf.numPages:b.chap.length,cover:b.cover||null,progressGeometry:cacheableGeometry(makeProgressGeometry(b)),idx:0,y:0,readPct:0,quotes:[],bookmarks:[],syncPositionAt:0,state:'Читаю'}
  }finally{b.dispose?.();if(b.pdf)await b.pdf.destroy()}
 }
 const autoSync=attachAutoSync({store:{all:()=>localStore.all(),get:id=>localStore.get(id),file:id=>localStore.file(id),put:putBookRecord,add:putBookRecord,addSource:(m,f,scope)=>localStore.addSource(m,f,scope),setSourcePresence:(id,present,scope)=>localStore.setSourcePresence(id,present,scope)},profile:selectLibraryProfile,importSource:inspectSourceBook,scopeForStore:()=>db?.name,refresh:refreshShelf,flushLocal:flushReadingLocally,isActive:id=>!!book&&meta?.id===id});
 installShelfPull({enabled:()=>!openingBook&&!profileSwitching&&autoSync.configured(),refresh:()=>autoSync.refreshShelfNow()});
 function save(){let m=meta,store=localStore,session=readingSession;if(!m)return Promise.resolve();
  const token=positionToken(m),positionChanged=!!session&&session.positionMark!==token;
- return store.put(m).then(v=>{
+ const measurement={key:progressAnchorKey(m),value:preciseReadingProgress(m,book?.progressGeometry)};
+ return store.put(m,undefined,{measurement}).then(v=>{
   if(store===localStore){if(positionChanged){if(readingSession===session)session.positionMark=token;autoSync.changed(m.id)}else autoSync.changed()}
   return v
  }).catch(e=>{msg('Не удалось сохранить: '+e.message);throw e})
@@ -63,7 +67,7 @@ function animateScreen(el,direction){
  const animation=target.animate([{opacity:.88,transform:'translateY(2px)'},{opacity:1,transform:'translateY(0)'}],{duration:180,easing:'cubic-bezier(.2,.65,.3,1)'});
  screenMotion=animation;const clear=()=>{if(screenMotion===animation)screenMotion=null};animation.finished.then(clear,clear);
 }
-async function library(){endReadingSession();openingBook=false;positionIntent=false;let returning=!!book,existingScroll=window.scrollY;if(returning)screenMotion?.cancel();let libSeq=++opening;const binding={db,store:localStore,scope:currentScope()};
+async function library(){void readingWake.set(false);endReadingSession();openingBook=false;positionIntent=false;let returning=!!book,existingScroll=window.scrollY;if(returning)screenMotion?.cancel();let libSeq=++opening;const binding={db,store:localStore,scope:currentScope()};
 if(renderedShelfDb!==binding.db||renderedShelfScope!==binding.scope){
  clearShelf();renderedShelfDb=binding.db;renderedShelfScope=binding.scope;
  editTarget=deleteTarget=editBinding=null;for(const id of ['resetprogressconfirm','bookinfo','deleteconfirm'])if($(id)?.open)$(id).close();
@@ -94,6 +98,7 @@ function ticketCurrent(t){return sameSession(t.session)&&t.session.ticket===t&&t
 function deferTicket(t){if(sameSession(t.session)&&t.session.ticket===t)autoSync.deferPosition(t.id)}
 const positionFields=['idx','leaf','readPct','positionRev','syncPositionAt','anchor','y','dy','restoredAt','lifeRev'];
 function setLivePosition(record,session,ticket,newIndex){
+ bookSearch.dismiss();
  for(const key of positionFields){if(Object.hasOwn(record,key))meta[key]=structuredClone(record[key]);else delete meta[key]}
  idx=meta.idx=newIndex;
  if(newIndex!==record.idx){meta.leaf=null;meta.anchor=null;meta.y=0}
@@ -198,10 +203,10 @@ async function open(f,m,binding){
   if(!$('library').hidden)libraryScroll=window.scrollY;screenMotion?.cancel();cancelPagination();resetExitBack();book=b;meta=m;session.assigned=true;const actualParts=b.pdf?b.pdf.numPages:b.chap.length;
   const safeIndex=Math.max(0,Math.min(actualParts-1,Number.isFinite(m.idx)?Math.trunc(m.idx):0));if(safeIndex!==m.idx){m.idx=safeIndex;m.leaf=null;m.anchor=null;m.y=0;m.readPct=0;m.parts=actualParts}m.parts=actualParts;m.quotes=Array.isArray(m.quotes)?m.quotes:[];m.bookmarks=Array.isArray(m.bookmarks)?m.bookmarks:[];
   const projection=positionProjection(m);m.positionRev=projection.positionRev;m.lifeRev=projection.lifeRev;session.phase='rendering';session.positionMark=positionToken(m);if(session.ticket)session.ticket.baselineToken=session.positionMark;
-  setupWeights();m.lastRead=Date.now();if(b.cover)m.cover=b.cover;await save();if(!sameSession(session)||book!==b)return;idx=m.idx;for(let key of ['font','size','line','margin'])$(key).disabled=!!b.pdf;document.body.classList.toggle('scroll-mode',scrollMode());$('flow').value=prefs.flow||'page';$('flow').disabled=!!b.pdf;$('flow').title=b.pdf?'PDF сохраняет исходные страницы':'';$('spreadpref').disabled=!b.pdf&&prefs.flow==='scroll';document.body.classList.add('reading');readerMenu.close();document.body.classList.toggle('spread-mode',!b.pdf);$('bm').hidden=true;$('finder').hidden=true;$('results').replaceChildren();$('tools').hidden=true;$('pdfzoom').hidden=!b.pdf;$('reader').classList.toggle('pdf-book',!!b.pdf);$('library').hidden=true;$('reader').hidden=false;$('page').setAttribute('aria-label',mobileReader()?'Текст книги. Меню по нажатию в центре.':'Текст книги. Esc открывает меню, стрелки листают страницы.');$('section').replaceChildren();let n=b.pdf?b.pdf.numPages:b.chap.length;m.parts=n;for(let i=0;i<n;i++)$('section').add(new Option(b.pdf?'Страница '+(i+1):b.chap[i].name,i));
+  setupWeights();if(cacheableGeometry(book.progressGeometry)&&!m.progressGeometry){m.progressGeometry=book.progressGeometry;await openingStore.rememberProgressGeometry(m.id,m.progressGeometry);if(!sameSession(session)||book!==b)return}m.lastRead=Date.now();if(b.cover)m.cover=b.cover;await save();if(!sameSession(session)||book!==b)return;idx=m.idx;for(let key of ['font','size','line','margin'])$(key).disabled=!!b.pdf;document.body.classList.toggle('scroll-mode',scrollMode());$('flow').value=prefs.flow||'page';$('flow').disabled=!!b.pdf;$('flow').title=b.pdf?'PDF сохраняет исходные страницы':'';$('spreadpref').disabled=!b.pdf&&prefs.flow==='scroll';document.body.classList.add('reading');readerMenu.close();document.body.classList.toggle('spread-mode',!b.pdf);$('bm').hidden=true;$('finder').hidden=true;$('results').replaceChildren();$('tools').hidden=true;$('pdfzoom').hidden=!b.pdf;$('reader').classList.toggle('pdf-book',!!b.pdf);$('library').hidden=true;$('reader').hidden=false;$('page').setAttribute('aria-label',mobileReader()?'Текст книги. Меню по нажатию в центре.':'Текст книги. Esc открывает меню, стрелки листают страницы.');$('section').replaceChildren();let n=b.pdf?b.pdf.numPages:b.chap.length;m.parts=n;for(let i=0;i<n;i++)$('section').add(new Option(b.pdf?'Страница '+(i+1):b.chap[i].name,i));
   await render();if(!sameSession(session)||book!==b)return;readerMenu.refresh();readerMenu.applyBrightness();restoreLeaf();updateBattery();tickClock();msg('');animateScreen($('reader'),1);
   await new Promise(r=>requestAnimationFrame(r));if(!sameSession(session))return;
-  session.phase='ready';opened=true;openingBook=false;closeOpeningGate(session);
+  session.phase='ready';opened=true;openingBook=false;closeOpeningGate(session);if(!document.hidden&&!lifecycleAway)void readingWake.set(true);
   if(localFallback)autoSync.showOpenFallback?.(m.id,()=>resumeReadingPosition({force:true}));
   const late=session.pendingLate;session.pendingLate=null;if(late)await applyLiveLate(late.ticket,late.record)
  }finally{
@@ -266,9 +271,9 @@ function queueNavigation(run,{close=true}={}){
  });
  return navTail
 }
-function go(i){return queueNavigation(()=>goNow(i))}
+function go(i){bookSearch.dismiss();return queueNavigation(()=>goNow(i))}
 async function goNow(i,last=false){
- if(!meta||i<0||i>=$('section').length)return false;
+ bookSearch.dismiss();if(!meta||i<0||i>=$('section').length)return false;
  const scroll=scrollMode();
  // Preparation cannot mutate the old page, its current number, or its saved position.
  const prepared=scroll?null:await prepareSpread(i);
@@ -303,7 +308,7 @@ document.onselectionchange=()=>{
  quoteCapture.queue()
 };
 $('quote').onpointerdown=e=>e.preventDefault();
-on('quote',async()=>{if(!selected||!meta||!book)return;meta.quotes.push(markQuote(selected));selected=null;quoteCapture.hide();await save();getSelection().removeAllRanges();await render();msg('')});
+on('quote',async()=>{if(!selected||!meta||!book)return;meta.quotes.push(markQuote(selected));selected=null;quoteCapture.hide();bookSearch.dismiss();await save();getSelection().removeAllRanges();await render();msg('')});
 function showAnnotationTab(kind){$('bm').hidden=kind!=='bookmarks';$('quotes-pane').hidden=kind!=='quotes';$('bookmarks').setAttribute('aria-selected',String(kind==='bookmarks'));$('notes').setAttribute('aria-selected',String(kind==='quotes'));if(!$('dialog').open)$('dialog').showModal();}
 on('notes',()=>{$('items').replaceChildren();for(let q of meta.quotes){let b=el('blockquote',q.text),t=document.createElement('textarea');t.placeholder='Добавить комментарий';t.value=q.comment;t.oninput=()=>{reviseQuote(q,t.value);save()};let jump=el('button','К месту в книге');jump.onclick=async()=>{chrome(false);$('dialog').close();await go(q.idx);let hit=$( 'page').querySelector((scrollMode()?'[data-chapter="'+q.idx+'"] ':'')+'[data-p="'+q.p+'"]');if(hit){hit.closest('details')?.setAttribute('open','');revealNode(hit,q.start||0,true)}};$('items').append(b,t,jump)}if(!meta.quotes.length)$('items').append(el('p','Выделите фразу в одном абзаце и нажмите «Сохранить цитату».'));showAnnotationTab('quotes')});on('close',()=>{chrome(false);$('dialog').close()});on('export',async()=>{let text='# '+meta.title+'\n\n'+(meta.author?meta.author+'\n\n':'')+meta.quotes.map(q=>'## '+(book.pdf?'Страница '+(q.idx+1):(book.chap[q.idx]?.name||'Раздел '+(q.idx+1)))+'\n\n'+q.text.split('\n').map(l=>'> '+l).join('\n')+(q.comment?'\n\n'+q.comment:'')).join('\n\n');let ext=$('etype').value;if(ext==='txt')text=[meta.title,meta.author,...meta.quotes.map(q=>(book.pdf?'Страница '+(q.idx+1):(book.chap[q.idx]?.name||'Раздел '+(q.idx+1)))+'\n«'+q.text+'»'+(q.comment?'\n'+q.comment:''))].filter(Boolean).join('\n\n');if(window.__TAURI_INTERNALS__){try{let {save:pick}=await import('@tauri-apps/plugin-dialog'),{writeTextFile}=await import('@tauri-apps/plugin-fs'),dest=await pick({defaultPath:meta.title.replace(/[<>:"/\\|?*]/g,'_')+'.'+ext,filters:[{name:ext.toUpperCase(),extensions:[ext]}]});if(dest){await writeTextFile(dest,text);msg('Заметка сохранена.')}}catch(e){msg('Не удалось сохранить заметку: '+String(e))}return}let a=document.createElement('a'),u=URL.createObjectURL(new Blob([text],{type:(ext==='md'?'text/markdown':'text/plain')+';charset=utf-8'}));a.href=u;a.download=meta.title.replace(/[<>:"/\\|?*]/g,'_')+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)});document.querySelector('.headmore').addEventListener('click',e=>{if(e.target instanceof HTMLButtonElement)e.currentTarget.open=false});function applyZoom(){resizePdfPages($('page'),$('zoom').value)}$('zoom').onchange=applyZoom;
 function layout(){let isList=prefs.layout==='list';$('catalog').classList.toggle('as-list',isList);$('layout').innerHTML=isList?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M3 6h1M3 12h1M3 18h1"/></svg>';$('layout').setAttribute('aria-label',isList?'Показать сеткой':'Показать списком')}on('layout',()=>{prefs.layout=prefs.layout==='list'?'grid':'list';localStorage.setItem('prefs',JSON.stringify(prefs));layout()});layout();
@@ -425,7 +430,7 @@ function syncPalette(){let u=prefs.uiTheme||(prefs.dark?'dark':'light');$('uithe
 function listMarks(){let div=$('bmlist');div.replaceChildren();let all=meta?.bookmarks||[];if(!all.length)div.append(el('p','Закладок ещё нет.'));for(let m of all){let b=el('button',m.label);b.onclick=async()=>{$('dialog').close();await go(m.idx);if(book.pdf)return;let node=$('page').querySelector((scrollMode()?'[data-chapter="'+m.idx+'"] ':'')+'[data-p="'+m.p+'"]');if(node)revealNode(node,m.c||0,true);else window.scrollTo(0,m.y)};div.append(b)}}
 on('bookmarks',()=>{listMarks();showAnnotationTab('bookmarks')});on('close-bookmarks',()=>$('dialog').close());
 document.querySelector('.annotation-tabs').addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const ids=['bookmarks','notes'],at=ids.indexOf(document.activeElement.id),i=e.key==='Home'?0:e.key==='End'?1:(at+1)%2;$(ids[i]).click();$(ids[i]).focus()});
-let leafRAF=0;const mediaWide=matchMedia('(min-width: 760px) and (orientation: landscape)');function numCols(){return prefs.spread==='two'||(mediaWide.matches&&prefs.spread!=='one')?2:1}function dims(){let p=$('page'),gap=parseFloat(getComputedStyle(p).columnGap)||0,w=p.getBoundingClientRect().width||p.clientWidth,n=numCols(),col=(w+gap)/n,step=w+gap;return {p,gap,w,n,col,step}}
+let leafRAF=0;const mediaWide=matchMedia('(min-width: 760px) and (orientation: landscape)');function spreadAvailable(){return String(meta?.ext).toLowerCase()!=='cbz'&&(!mobileReader()||mediaWide.matches)&&(!book?.pdf||book.pdf.numPages>1)}function numCols(){return spreadAvailable()&&(prefs.spread==='two'||(mediaWide.matches&&prefs.spread!=='one'))?2:1}function dims(){let p=$('page'),gap=parseFloat(getComputedStyle(p).columnGap)||0,w=p.getBoundingClientRect().width||p.clientWidth,n=numCols(),col=(w+gap)/n,step=w+gap;return {p,gap,w,n,col,step}}
 let paddedLayout=null;
 function padSpread(){
  if(!book||book.pdf||scrollMode())return;
@@ -443,7 +448,7 @@ function padSpread(){
 function pages(){let {p,gap,n,col,step}=dims();let cols=Math.max(n,Math.round((p.scrollWidth+gap)/col));return {leaf:Math.round(p.scrollLeft/step),total:Math.ceil(cols/n),cols}}
 function adjustCounter(){
  if(!book||!meta)return;updateBookmarkState();updateChapter();
- const counter=$('counter'),button=$('showcontrols'),pct=displayedProgress(meta.readPct)+'%';let pageText='',ready=false;
+ const counter=$('counter'),button=$('showcontrols'),pct=displayedProgress(preciseReadingProgress(meta,book.progressGeometry))+'%';let pageText='',ready=false;
  if(book.pdf){let n=book.pdf.numPages,start=idx+1,end=Math.min(n,idx+numCols());pageText=start+(end>start?'–'+end:'')+' / '+n;ready=true}
  else if(scrollMode()){let p=$('page'),h=p.clientHeight,total=Math.max(1,Math.ceil(p.scrollHeight/Math.max(1,h))),end=p.scrollTop+h>=p.scrollHeight-2,current=end?total:Math.min(total,Math.max(1,Math.floor(p.scrollTop/Math.max(1,h))+1));pageText='~'+current+' / '+total;ready=h>0}
  else{padSpread();let f=pages(),local=f.leaf*numCols()+1,end=Math.min(f.cols,local+numCols()-1);
@@ -492,9 +497,9 @@ function restoreLeafNow(){
  else p.scrollLeft=l?.r?Math.round(l.r*(f.total-1))*step:0;
  adjustCounter()
 }
-function turn(dir){return queueNavigation(()=>turnNow(dir),{close:true})}
+function turn(dir){bookSearch.dismiss();return queueNavigation(()=>turnNow(dir),{close:true})}
 async function turnNow(dir){
- if(!meta)return false;
+ bookSearch.dismiss();if(!meta)return false;
  if(scrollMode()){
   const p=$('page');p.scrollBy({top:dir*p.clientHeight*.87,behavior:'instant'});clearTimeout(stimer);positionIntent=false;await recordScrollPosition(meta);return true
  }
@@ -537,7 +542,7 @@ async function settleNavigationForWindowClose(){
   if(textAdjustFrame){cancelAnimationFrame(textAdjustFrame);textAdjustFrame=0}
  }
 }
-async function leaveReader(){if(leavingReader)return;leavingReader=true;markReadingInteraction();
+async function leaveReader(){if(leavingReader)return;bookSearch.dismiss();leavingReader=true;void readingWake.set(false);markReadingInteraction();
  try{
   await navTail;
   let id=null,completion=null;
@@ -548,7 +553,7 @@ async function leaveReader(){if(leavingReader)return;leavingReader=true;markRead
    completion=deadlineWait(autoSync.bookClosed(id,{waitMs:3000}),Date.now()+3000)
   }
   if(completion)await completion;await library();
- }catch{/* save already reports errors; keep the book open */}finally{leavingReader=false}
+ }catch{/* save already reports errors; keep the book open */}finally{leavingReader=false;if(book&&!document.hidden&&!lifecycleAway)void readingWake.set(true)}
 }
 window.mangoAndroidBack=()=>{
   if(cancelOpening())return true;
@@ -574,7 +579,7 @@ document.addEventListener('pointercancel',()=>{suppressReadTap=Date.now()+500;re
 document.addEventListener('pointerup',e=>{if(readTap&&e.pointerId===readTap.id){if(readTap.moved||Date.now()-readTap.at>400)suppressReadTap=Date.now()+500;readTap=null}},{passive:true});
 document.addEventListener('click',e=>{
  if(e.defaultPrevented||!readerReady()||Date.now()<suppressReadTap||Date.now()<ignoreTapUntil||getSelection().toString()||!readingTarget(e.target))return;
- const x=e.clientX/Math.max(1,document.documentElement.clientWidth);
+ bookSearch.dismiss();const x=e.clientX/Math.max(1,document.documentElement.clientWidth);
  if(x>=1/3&&x<=2/3){if(mobileReader()||readerMenu.current())chrome();return}
  if(!scrollMode())void turn(x<1/3?-1:1)
 });
@@ -601,6 +606,7 @@ document.addEventListener('keydown',e=>{
  if(e.defaultPrevented||!book||openingBook||leavingReader||document.querySelector('dialog[open]')||e.isComposing)return;
  if(e.key==='Escape'){
   if(e.repeat){e.preventDefault();return}
+  bookSearch.dismiss();
   if(!getSelection()?.isCollapsed){getSelection().removeAllRanges();e.preventDefault();return}
   e.preventDefault();restorePointerReadingFocus();
   if(readerMenu.current()&&readerMenu.current()!=='reader-menu'){readerMenu.show('reader-menu',{focus:focusOrigin.dataset.focusOrigin!=='pointer'});return}
@@ -611,7 +617,7 @@ document.addEventListener('keydown',e=>{
  else if(e.key==='F10'){e.preventDefault();if(readerMenu.current())readerMenu.close();else readerMenu.show('reader-menu',{focus:focusOrigin.dataset.focusOrigin!=='pointer'})}
 });
 $('spreadpref').value=prefs.spread||'auto';$('spreadpref').onchange=e=>{let a=meta?.leaf||topAnchor();if(a&&meta)meta.leaf=a;prefs.spread=e.target.value;localStorage.setItem('prefs',JSON.stringify(prefs));if(book?.pdf)void queueNavigation(async()=>{await render();adjustCounter()},{close:false});else restoreLeaf()};
-new ResizeObserver(()=>{cancelAnimationFrame(leafRAF);leafRAF=requestAnimationFrame(()=>{leafRAF=0;restoreLeaf()})}).observe($('page'));mediaWide.addEventListener('change',()=>{if(book?.pdf)void queueNavigation(async()=>{await render();adjustCounter()},{close:false});else restoreLeaf()});
+new ResizeObserver(()=>{cancelAnimationFrame(leafRAF);leafRAF=requestAnimationFrame(()=>{leafRAF=0;restoreLeaf()})}).observe($('page'));mediaWide.addEventListener('change',()=>{readerMenu?.refresh();if(book?.pdf)void queueNavigation(async()=>{await render();adjustCounter()},{close:false});else restoreLeaf()});
 function scrollMode(){return !!book&&!book.pdf&&prefs.flow==='scroll'}
 function renderScroll(){let p=$('page');document.body.classList.add('scroll-mode');let fragment=document.createDocumentFragment();for(let j=0;j<book.chap.length;j++){let sec=document.createElement('section');sec.dataset.chapter=j;sec.setAttribute('aria-label',book.chap[j].name);for(let n=0;n<book.chap[j].p.length;n++)sec.append(paragraph(book.chap[j].p[n],n,j));fragment.append(sec)}p.replaceChildren(fragment);restoreScroll();adjustCounter()}
 function scrollLayoutKey(){let p=$('page'),c=getComputedStyle(p);return [p.clientWidth,p.clientHeight,c.fontFamily,c.fontSize,c.lineHeight].join('|')}
@@ -640,11 +646,11 @@ function recordScrollPosition(m){
 let stimer;
 for(let event of ['wheel','touchmove']){
  $('page').addEventListener(event,e=>{if(leavingReader&&e.cancelable)e.preventDefault()},{capture:true,passive:false});
- $('page').addEventListener(event,()=>{if(!leavingReader&&scrollMode())positionIntent=true},{passive:true})
+ $('page').addEventListener(event,e=>{if(!leavingReader&&readerReady()&&readingTarget(e.target)&&!(e.ctrlKey||e.metaKey))bookSearch.dismiss();if(!leavingReader&&scrollMode())positionIntent=true},{passive:true})
 }
 $('page').addEventListener('pointerdown',e=>{if(!leavingReader&&scrollMode()&&e.pointerType==='mouse')positionIntent=true},{passive:true});
 $('page').addEventListener('keydown',e=>{if(!leavingReader&&scrollMode()&&['ArrowDown','ArrowUp','Home','End',' ','PageDown','PageUp'].includes(e.key))positionIntent=true});
-$('page').addEventListener('scroll',()=>{if(!scrollMode()||!positionIntent)return;clearTimeout(stimer);let m=meta;stimer=setTimeout(()=>{if(meta!==m)return;positionIntent=false;recordScrollPosition(m)?.catch(()=>{})},120)});
+$('page').addEventListener('scroll',()=>{if(!scrollMode()||!positionIntent)return;if(!navExecuting)bookSearch.dismiss();clearTimeout(stimer);let m=meta;stimer=setTimeout(()=>{if(meta!==m)return;positionIntent=false;recordScrollPosition(m)?.catch(()=>{})},120)});
 $('flow').onchange=e=>{if(!meta||book.pdf)return;const flow=e.target.value;void queueNavigation(async()=>{let a=meta.leaf||topAnchor();if(a)meta.leaf=a;prefs.flow=flow;localStorage.setItem('prefs',JSON.stringify(prefs));document.body.classList.toggle('scroll-mode',scrollMode());$('spreadpref').disabled=scrollMode();$('spreadpref').title=scrollMode()?'Режим страниц доступен при перелистывании':'';await render();restoreLeafNow();readerMenu.refresh();await save()},{close:false})};
 let finger;let ignoreTapUntil=0;
 function pdfPanning(t){return book?.pdf&&Number($('zoom').value)>1&&!!t?.closest?.('.pdf-wrap')}
@@ -670,32 +676,27 @@ document.addEventListener('wheel',e=>{
 function updateChapter(){let s=book?.pdf?'':book?.chap?.[idx]?.name||'',m=$('chaptermeta');m.textContent=s;m.title=s;m.setAttribute('aria-label',s?'Глава: '+s:'');m.hidden=!s}
 async function updateBattery(){let b=$('batt');if(!book||!window.__TAURI_INTERNALS__){b.hidden=true;return}try{let {invoke}=await import('@tauri-apps/api/core'),n=await invoke('battery_percent');if(!Number.isInteger(n)||n<0||n>100){b.hidden=true;return}b.textContent=n+'%';b.setAttribute('aria-label','Заряд батареи '+n+' процентов');b.hidden=false}catch{b.hidden=true}}setInterval(()=>{if(!document.hidden&&book)updateBattery()},60000);
 function tickClock(){
- const t=$('clockleft'),end=Number(localStorage.getItem('reading-timer')),paused=Number(localStorage.getItem('reading-timer-paused'));
- if((!end&&!paused)||!book){t.hidden=true;return}
- const s=Math.max(0,Math.ceil((paused||end-Date.now())/1000));
- if(!s){localStorage.removeItem('reading-timer');localStorage.removeItem('reading-timer-minutes');$('timer').value='';$('timer-custom').hidden=true;$('timer').dispatchEvent(new Event('input',{bubbles:true}));t.hidden=true;msg('Время чтения истекло.');return}
- const val=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');t.textContent=val;t.title=paused?'Продолжить отсчёт':'Приостановить отсчёт';t.setAttribute('aria-label',t.title+'. Осталось '+val);t.setAttribute('aria-pressed',String(!!paused));t.hidden=false
+ const t=$('clockleft');if(!book){t.hidden=true;return}
+ const state=timerState();
+ if(state.expired){clearTimer();timerPicker?.refresh();msg('Время чтения истекло.')}
+ const active=state.active,paused=state.paused;
+ const val=active?countdownText(state.remaining/1000):clockText();
+ t.hidden=false;t.dataset.mode=active?'timer':'clock';if(t.textContent!==val)t.textContent=val;
+ if(active){t.title=paused?'Продолжить отсчёт':'Приостановить отсчёт';t.setAttribute('aria-label',t.title+'. Осталось '+val);t.setAttribute('aria-pressed',String(paused));t.removeAttribute('aria-disabled');t.tabIndex=0}
+ else{t.title='Местное время';t.setAttribute('aria-label','Местное время '+val);t.removeAttribute('aria-pressed');t.setAttribute('aria-disabled','true');t.tabIndex=-1}
 }
-on('clockleft',()=>{let left=Number(localStorage.getItem('reading-timer-paused'));
- if(left>0){localStorage.setItem('reading-timer',String(Date.now()+left));localStorage.removeItem('reading-timer-paused')}
- else{left=Number(localStorage.getItem('reading-timer'))-Date.now();if(left>0){localStorage.setItem('reading-timer-paused',String(left));localStorage.removeItem('reading-timer')}}
- tickClock()
-});
-function setReadingTimer(minutes){localStorage.removeItem('reading-timer-paused');if(minutes){localStorage.setItem('reading-timer',String(Date.now()+minutes*60000));localStorage.setItem('reading-timer-minutes',String(minutes))}else{localStorage.removeItem('reading-timer');localStorage.removeItem('reading-timer-minutes')}tickClock()}
-const storedMinutes=localStorage.getItem('reading-timer-minutes')||'';const presetMinutes=new Set(['5','15','30','60']);
-$('timer').value=storedMinutes&&!presetMinutes.has(storedMinutes)?'custom':storedMinutes;
-if(storedMinutes&&!presetMinutes.has(storedMinutes)){$('timer-custom').hidden=false;$('timer-minutes').value=storedMinutes}
-$('timer').onchange=e=>{$('timer-custom').hidden=e.target.value!=='custom';if(e.target.value==='custom'){$('timer-minutes').focus();return}setReadingTimer(Number(e.target.value));chrome(false)};
-$('timer-custom').onsubmit=e=>{e.preventDefault();let input=$('timer-minutes');if(!input.reportValidity())return;let n=Number(input.value);if(!Number.isInteger(n)||n<1||n>1440)return;setReadingTimer(n);$('timer-minutes').blur();chrome(false)};
-$('timer-cancel').onclick=()=>{$('timer').value='';$('timer-custom').hidden=true;setReadingTimer(0);$('timer').dispatchEvent(new Event('input',{bubbles:true}));chrome(false)};setInterval(()=>{if(!document.hidden&&book)tickClock()},1000);// The native and DOM lifecycle signals frequently arrive together. One away/return
+on('clockleft',()=>{if(toggleTimer()){tickClock();timerPicker?.refresh()}});
+setInterval(()=>{if(!document.hidden&&book)tickClock()},1000);
+// The native and DOM lifecycle signals frequently arrive together. One away/return
 // cycle must enqueue one safe reading-position pull and one background flush.
 let lifecycleAway=false,lastForegroundAt=performance.now(),lastBackgroundAt=-Infinity;
 function lifecycleBackground({force=false}={}){
- const now=performance.now();if(lifecycleAway&&(!force||now-lastBackgroundAt<1000))return;
+ void readingWake.set(false);const now=performance.now();if(lifecycleAway&&(!force||now-lastBackgroundAt<1000))return;
  lifecycleAway=true;lastBackgroundAt=now;markReadingInteraction();const id=lifecycleBookId();void lifecycleFlush(3000,id)
 }
 function lifecycleForeground({nativeForeground=false}={}){
  if(document.hidden&&!nativeForeground)return;
+ if(book&&!openingBook&&!leavingReader&&!document.hidden)void readingWake.set(true);
  const now=performance.now();if(!lifecycleAway&&now-lastForegroundAt<1000)return;
  lifecycleAway=false;lastForegroundAt=now;autoSync.resume();if(book){tickClock();updateBattery();readerMenu.applyBrightness();resumeReadingPosition({force:true,nativeForeground})}
 }
@@ -709,17 +710,17 @@ if(window.__TAURI_INTERNALS__&&!mobileReader()){
   const win=getCurrentWindow();let closing=false;
   void win.onFocusChanged(({payload:focused})=>focused?lifecycleForeground():lifecycleBackground()).catch(()=>{});
   await win.onCloseRequested(async event=>{
-   if(closing){event.preventDefault();return}closing=true;leavingReader=true;
+   if(closing){event.preventDefault();return}closing=true;leavingReader=true;void readingWake.set(false);
    // Cancel an uncommitted book open and prevent new navigation immediately.
    if(openingBook&&!book){endReadingSession();opening++;openingBook=false}
    markReadingInteraction();try{const id=lifecycleBookId();await settleNavigationForWindowClose();await flushReadingLocally();await lifecycleFlush(3000,id);endReadingSession()}
-   catch(e){event.preventDefault();closing=false;leavingReader=false;msg('Не удалось сохранить книгу перед закрытием. Повторите ещё раз.')}
+   catch(e){event.preventDefault();closing=false;leavingReader=false;if(book&&!document.hidden&&!lifecycleAway)void readingWake.set(true);msg('Не удалось сохранить книгу перед закрытием. Повторите ещё раз.')}
   })
  }).catch(()=>{})
 }
 on('importbtn',()=>{if(currentScope()){if(!autoSync.openImportSettings?.())msg(IMPORT_SCOPE_MESSAGE);return}$('file').click()});on('searchtoggle',()=>{$('searchbar').hidden=!$('searchbar').hidden;if(!$('searchbar').hidden)$('search').focus();else{$('search').value='';library()}});document.querySelector('.chips').onclick=e=>{let b=e.target.closest('button');if(!b)return;for(let x of document.querySelectorAll('.chips button'))x.classList.toggle('sel',x===b);library()};$('uitheme').addEventListener('change',()=>document.querySelector('.headmore').open=false);
-function setupWeights(){if(!book||book.pdf)return;let sum=0;book.weights=book.chap.map(c=>{let base=sum,ends=[0];for(let b of c.p){let size=typeof b==='string'?b.length:(b.text?.length||1);sum+=Math.max(1,size);ends.push(sum-base)}return{base,ends}});book.weightTotal=sum}
-function progressAt(ch,a){if(!book||book.pdf)return 0;let w=book.weights?.[ch];if(!w)return 0;return Math.min(99,Math.max(0,Math.floor(100*(w.base+(w.ends[a?.p||0]||0)+(a?.c||0))/Math.max(1,book.weightTotal))))}
+function setupWeights(){if(!book||book.pdf)return;book.progressGeometry=makeProgressGeometry(book)}
+function progressAt(ch,a){return Math.floor(textProgressAt(book?.progressGeometry,ch,a)??0)}
 
 // The launch notice waits until the library is idle, never overlays reading or
 // a modal. Lock new local actions and pause heavy exchange only after consent.
@@ -736,7 +737,8 @@ const readerUpdater=attachReaderUpdater({
 });
 const customFonts=attachReaderFonts({all:()=>op('fonts',s=>s.getAll()),put:r=>op('fonts',s=>s.put(r),true),remove:f=>op('fonts',s=>s.delete(f),true),current:()=>prefs.font||'Georgia',onChoose:f=>{prefs.font=f;localStorage.setItem('prefs',JSON.stringify(prefs))},onError:e=>msg(e),onReady:()=>style()});
 installSelectMenus();
-readerMenu=attachReadingMenu({prefs,book:()=>book,index:()=>idx,go,columns:numCols,scrolling:scrollMode,annotations:()=>{listMarks();showAnnotationTab('bookmarks')},savePrefs:()=>localStorage.setItem('prefs',JSON.stringify(prefs))});readerMenu.refresh();
+readerMenu=attachReadingMenu({prefs,book:()=>book,index:()=>idx,go,columns:numCols,scrolling:scrollMode,spreadAvailable,format:()=>meta?.ext,annotations:()=>{listMarks();showAnnotationTab('bookmarks')},savePrefs:()=>localStorage.setItem('prefs',JSON.stringify(prefs)),timerOpened:()=>timerPicker?.show(),timerClosed:()=>timerPicker?.hide()});
+timerPicker=attachTimerPicker({panel:$('reader-timer'),state:()=>timerState(),start:n=>{const ok=startTimer(n);if(ok)tickClock();return ok},stop:()=>{clearTimer();tickClock()},close:()=>readerMenu.closeAnimated()});readerMenu.refresh();
 function positionBookmark(){
  if(!book||!meta)return null;
  if(book.pdf)return{idx,p:0,c:0,label:'Страница '+(idx+1)};

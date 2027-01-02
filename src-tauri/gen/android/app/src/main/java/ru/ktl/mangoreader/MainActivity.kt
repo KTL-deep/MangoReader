@@ -13,6 +13,14 @@ import androidx.core.view.WindowInsetsControllerCompat
 class MainActivity : TauriActivity() {
   private var backInFlight = false
   private var readerWebView: WebView? = null
+  private var readerResumed = false
+
+  fun setReaderKeepAwake(enabled: Boolean): Boolean {
+    val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+    val active = enabled && readerResumed && !isFinishing && !isDestroyed
+    if (active) window.addFlags(flag) else window.clearFlags(flag)
+    return !enabled || active
+  }
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
@@ -74,11 +82,14 @@ class MainActivity : TauriActivity() {
 
   override fun onResume() {
     super.onResume()
+    readerResumed = true
     applyFullscreen()
     notifyReaderLifecycle("mango-native-foreground")
   }
 
   override fun onPause() {
+    readerResumed = false
+    setReaderKeepAwake(false)
     notifyReaderLifecycle("mango-native-background")
     // This is a per-window override, never a system brightness change.
     val params=window.attributes

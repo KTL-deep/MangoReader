@@ -16,12 +16,12 @@ Windows · Android · MIT
 
 ## Download
 
-**Version 0.2.0 · stable release**
+**Version 0.2.1 · stable release**
 
 | Platform | Build |
 |---|---|
-| Android (ARM64) | [APK](https://github.com/KTL-deep/MangoReader/releases/download/v0.2.0/MangoReader-0.2.0-Android.apk) |
-| Windows x64 | [Installer](https://github.com/KTL-deep/MangoReader/releases/download/v0.2.0/MangoReader-0.2.0-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/KTL-deep/MangoReader/releases/download/v0.2.0/MangoReader-0.2.0-Windows-x64-Portable.zip) |
+| Android (ARM64) | [APK](https://github.com/KTL-deep/MangoReader/releases/download/v0.2.1/MangoReader-0.2.1-Android.apk) |
+| Windows x64 | [Installer](https://github.com/KTL-deep/MangoReader/releases/download/v0.2.1/MangoReader-0.2.1-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/KTL-deep/MangoReader/releases/download/v0.2.1/MangoReader-0.2.1-Windows-x64-Portable.zip) |
 
 [All releases and changes](https://github.com/KTL-deep/MangoReader/releases)
 
@@ -41,12 +41,12 @@ Pull down from the top of the library, or scroll upward while already at the top
 
 ## Features
 
-- **Distraction-free reading.** A compact “…” menu alongside the bookmark replaces the reading toolbar. Contents, search, bookmarks and quotes, page settings and timer are a tap or two away. Two-page mode by default on larger screens, one page on phones.
-- **Your reading page.** Adjust book font, font size, line spacing, margins, one/two pages, page turns or continuous scrolling. Import TTF/OTF fonts, choose one of four paper colors and adjust brightness (window on Android, visual page dimming on Windows). Quick controls work while reading; paper color is independent of the interface theme.
-- **Library.** Covers, progress, search, collections and tags, grid/list views. Sort by title, author, date added, last read or progress in either direction; your sort preference is saved locally, and unknown older timestamps remain last. Reading shows books with actual unfinished progress; Read means 100%. Deferred shows books explicitly marked as deferred. Long-press or open a card's context menu to edit its details.
+- **Distraction-free reading.** A compact “…” menu alongside the bookmark replaces the reading toolbar. Contents, search, bookmarks and quotes, page settings and timer are a tap or two away. Two-page mode by default on larger screens, one page on phones in portrait orientation. Swipe the drawer handle to dismiss it. The screen stays awake during foreground reading and returns to its normal power behavior in the library or background.
+- **Your reading page.** Adjust book font, font size, line spacing, margins, direct page turns/continuous scrolling control and one/two pages where available. Import TTF/OTF fonts, choose one of four paper colors and adjust brightness (window on Android, visual page dimming on Windows). Quick controls work while reading; paper color is independent of the interface theme.
+- **Library.** Covers, progress to one decimal place, search, collections and tags, grid/list views. Sort by title, author, date added, last read or progress in either direction; your sort preference is saved locally, and unknown older timestamps remain last. Reading shows books with actual unfinished progress; Read means 100%. Deferred shows books explicitly marked as deferred. Long-press or open a card's context menu to edit its details.
 - **Highlights and notes.** Save selected passages with a contextual quote button beside your selection and add comments; export a book's quotes to Markdown (ready for Mango Notes) or TXT. No direct Mango Notes integration.
-- **Navigation.** Table of contents, in-book search with precise highlights on the selected passage (including searchable text in PDFs), bookmarks, Windows arrow keys and Android taps/swipes. Tap the page counter to switch between pages and percentage.
-- **Reading timer.** Choose a duration; tap the countdown to pause or resume it.
+- **Navigation.** Table of contents, in-book search with precise highlights on the selected passage (including searchable text in PDFs), bookmarks, Windows arrow keys and Android taps/swipes. Tap the page counter to switch between pages and percentage. Search highlights disappear after your next reading action or after 4.5 seconds; quotes are unaffected.
+- **Reading timer and clock.** Smooth hour/minute wheels choose any duration from 1 minute to 24 hours, with 15 / 30 / 45 / 60 minute presets. Tap a number to enter it directly. Tap the countdown to pause or resume; local time appears in the same footer slot whenever the timer is inactive.
 
 ![Mango Reader library with covers and reading progress](docs/assets/screens/desktop-library-light.png)
 
@@ -59,6 +59,11 @@ Pull down from the top of the library, or scroll upward while already at the top
 <img src="docs/assets/screens/mobile-settings-paper.png" width="245" alt="Reading settings">
 <img src="docs/assets/screens/mobile-quote-capture-dark.png" width="245" alt="Contextual quote capture">
 <img src="docs/assets/screens/mobile-quotes-dark.png" width="245" alt="Quotes and comments">
+</div>
+<div align="center">
+<img src="docs/assets/screens/mobile-timer-dark.png" width="245" alt="Reading timer">
+<img src="docs/assets/screens/mobile-reading-clock-dark.png" width="245" alt="Local clock">
+<img src="docs/assets/screens/mobile-reading-timer-dark.png" width="245" alt="Active countdown">
 </div>
 
 Screenshots show the working Russian-language interface in desktop and mobile viewport sizes, using fictional demo books with original cover art and text.

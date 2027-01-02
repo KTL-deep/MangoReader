@@ -50,8 +50,12 @@ try {
  await p.locator('[data-reader-adjust=brightness]').click();await field(p,'#brightness',65);check(await p.locator('#brightness-summary').textContent()==='65%'&&await p.evaluate(()=>Math.abs(parseFloat(document.body.style.getPropertyValue('--reading-dim'))-.35)<.01),lab+' visual brightness local to reading page');
  await p.locator('#brightness-auto').click();check(await p.locator('#brightness-summary').textContent()==='Авто'&&await p.evaluate(()=>Number(document.body.style.getPropertyValue('--reading-dim'))===0),lab+' auto restores brightness');
  await option(p,'font',2);check(await p.locator('#font').inputValue()==='Inter',lab+' styled font selection');
- await p.locator('#reading-mode').click();await option(p,'flow',1);await p.waitForFunction(()=>document.body.classList.contains('scroll-mode'));check(await p.locator('#spreadpref').isDisabled()&&await p.locator('#mode-summary').textContent()==='Прокрутка',lab+' scroll mode works');
- await option(p,'flow',0);await p.waitForFunction(()=>!document.body.classList.contains('scroll-mode'));await option(p,'spreadpref',1);await p.waitForFunction(()=>!document.body.classList.contains('two-pages'));check(await p.locator('#mode-summary').textContent()==='Страницы · 1',lab+' one-page selection works');
+ check(await p.locator('#reader-mode-expanded').count()===0&&await p.locator('[data-reader-flow]').count()===2,lab+' direct mode selector without second panel');
+ check(await p.locator('#reader-spread').isVisible()===!cfg.mobile,lab+' spread choices only when available');
+ await p.locator('[data-reader-flow=scroll]').click();await p.waitForFunction(()=>document.body.classList.contains('scroll-mode'));check(await p.locator('#reader-spread').isHidden()&&await p.locator('[data-reader-flow=scroll]').getAttribute('aria-pressed')==='true',lab+' scroll mode works without unavailable spread choice');
+ await p.locator('[data-reader-flow=page]').click();await p.waitForFunction(()=>!document.body.classList.contains('scroll-mode'));
+ if(!cfg.mobile){await p.locator('[data-reader-spread=one]').click();await p.waitForFunction(()=>!document.body.classList.contains('two-pages')&&document.querySelector('[data-reader-spread=one]').getAttribute('aria-pressed')==='true');check(await p.locator('[data-reader-spread=one]').getAttribute('aria-pressed')==='true',lab+' one-page selection works')}
+ else{check(await p.locator('#reader-spread').isHidden()&&!await p.locator('body').evaluate(x=>x.classList.contains('two-pages')),lab+' portrait always one page')}
  // Settings dismissed by the reading surface, footer menu still available.
  const q=await pagestate(p);if(cfg.mobile)await p.touchscreen.tap(cfg.w/2,80);else await p.mouse.click(cfg.w/2,80);await p.waitForSelector('#tools',{state:'hidden'});check((await pagestate(p)).idx===q.idx,lab+' dismiss does not turn page');
  await menu(p);await p.locator('#toc-open').click();check(await p.locator('#toc-list button').count()===3,lab+' direct chapter list');await p.locator('#toc-list button').nth(1).click();await p.waitForFunction(()=>document.querySelector('#section').value==='1');check(await p.locator('#reader-toc').isHidden(),lab+' chapter jump closes menu');
@@ -63,12 +67,12 @@ try {
  check(await p.locator('#bm').isVisible()&&await p.locator('#bmlist button').count()>=1,lab+' combined annotation dialog opens bookmarks');
  await p.locator('#notes').click();check(await p.locator('#items blockquote').count()>=1&&await p.locator('#quotes-pane').isVisible(),lab+' quotes tab retains captured quotation');
  await p.locator('#items textarea').first().fill('Синтетический комментарий');const download=p.waitForEvent('download');await p.locator('#export').click();const content=await fs.readFile(await (await download).path(),'utf8');check(content.includes('Синтетический комментарий'),lab+' quote comment export retained');
- await p.locator('#close').click();await menu(p);await p.locator('#reader-timer-open').click();await option(p,'timer',5);await p.locator('#timer-minutes').fill('11');await p.locator('#timer-apply').click();check(await p.locator('#clockleft').isVisible(),lab+' custom timer starts');await p.locator('#clockleft').click();check(await p.locator('#clockleft').getAttribute('aria-pressed')==='true',lab+' pause from footer');
+ await p.locator('#close').click();await menu(p);await p.locator('#reader-timer-open').click();await p.locator('#timer-minutes-reel .timer-wheel').press('Enter');await p.locator('#timer-minutes').fill('11');await p.locator('#timer-minutes').press('Enter');await p.locator('#timer-apply').click();await p.waitForSelector('#reader-timer',{state:'hidden'});check(await p.locator('#clockleft').isVisible(),lab+' custom timer starts');await p.locator('#clockleft').click();check(await p.locator('#clockleft').getAttribute('aria-pressed')==='true',lab+' pause from footer');
  await p.locator('#reader-menu-toggle').click();await menu(p);
  if(cfg.mobile){await p.evaluate(()=>window.mangoAndroidBack());check(await p.locator('#reader-menu').isHidden()&&await p.locator('#reader').isVisible(),lab+' Back dismisses popup first');await p.evaluate(()=>window.mangoAndroidBack())}
  else{await p.keyboard.press('Escape')}
- await p.waitForSelector('#library:not([hidden])');check(await p.evaluate(()=>{let a=JSON.parse(localStorage.getItem('prefs'));return a.margin==='10'&&a.font==='Inter'&&a.line==='1.8'&&a.paper==='paper'&&a.spread==='one'}),lab+' settings persisted');
- await load(p,pdf);await settings(p);check(await p.locator('#pdfzoom').isVisible()&&await p.locator('.reader-type-row').isHidden()&&await p.locator('[data-reader-adjust=margin]').isDisabled()&&await p.locator('[data-reader-adjust=brightness]').isEnabled(),lab+' PDF native sheet zoom and brightness only');
+ await p.waitForSelector('#library:not([hidden])');check(await p.evaluate(()=>{let a=JSON.parse(localStorage.getItem('prefs'));return a.margin==='10'&&a.font==='Inter'&&a.line==='1.8'&&a.paper==='paper'&&(!a.spread||a.spread==='one')}),lab+' settings persisted');
+ await load(p,pdf);await settings(p);check(await p.locator('#pdfzoom').isVisible()&&await p.locator('.reader-type-row').isHidden()&&await p.locator('[data-reader-adjust=margin]').isHidden()&&await p.locator('#reading-mode').isHidden()&&await p.locator('[data-reader-adjust=brightness]').isEnabled(),lab+' PDF native sheet zoom and brightness only');
  check(await p.locator('#page canvas').count()===1&&await p.locator('#page .pdf-textlayer span').count()>0,lab+' PDF original sheet intact');
  if(cfg.mobile)await p.evaluate(()=>window.mangoAndroidBack());else await p.keyboard.press('Escape');await menu(p);await p.locator('#find').click();await p.locator('#query').fill('Original native PDF');await p.locator('#runfind').click();await p.locator('#results button').click();await p.waitForFunction(()=>CSS.highlights.get('mango-book-search')?.size);check(await p.locator('#page canvas').count()===1,lab+' PDF result highlights over source sheet');
  check(errors.length===0,lab+' no uncaught runtime errors');await ctx.close()
@@ -84,8 +88,24 @@ try {
  await native.waitForTimeout(150);check(brightnessCalls.at(-1)===61&&await native.evaluate(()=>Number(document.body.style.getPropertyValue('--reading-dim'))===0),'Android bridge gets 61% only; no double software dimming');
  await native.locator('#brightness-auto').click();await native.waitForTimeout(150);check(brightnessCalls.at(-1)===null,'Android auto restores default window brightness');
  await field(native,'#brightness',65);await native.waitForTimeout(150);
- const handle=await native.locator('#tools .reader-drag').boundingBox(),cdp=await nativeCtx.newCDPSession(native);await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:handle.x+handle.width/2,y:handle.y+handle.height/2}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:handle.x+handle.width/2,y:handle.y+handle.height/2+65}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
- await native.waitForSelector('#tools',{state:'hidden'});check(await native.locator('#reader').isVisible(),'sheet handle swipe dismisses without leaving the book');
+ const cdp=await nativeCtx.newCDPSession(native);
+ async function pull(id,dy,closeExpected){
+  const handle=await native.locator('#'+id+' .reader-drag').boundingBox(),before=await native.locator('#'+id).boundingBox(),x=handle.x+handle.width/2,y=handle.y+handle.height/2;
+  check(handle.width>=80&&handle.height>=25,id+' sufficiently generous handle');
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+dy}]});await native.waitForTimeout(100);
+  const moved=await native.locator('#'+id).boundingBox();check(Math.abs(moved.y-before.y-dy)<4,id+' real touch drags the sheet with the finger');
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  if(closeExpected){await native.waitForSelector('#'+id,{state:'hidden'});check(await native.locator('#reader').isVisible(),id+' handle swipe dismisses without leaving the book')}
+  else{await native.waitForTimeout(240);const result=await native.locator('#'+id).boundingBox();check(Math.abs(result.y-before.y)<2,id+' short pull springs back')}
+ }
+ await pull('tools',23,false);await pull('tools',85,true);
+ await menu(native);await native.locator('#toc-open').click();await native.waitForTimeout(160);await pull('reader-toc',75,true);
+ await menu(native);await native.locator('#reader-timer-open').click();await native.waitForTimeout(160);await pull('reader-timer',80,true);
+ // Landscape tablet still offers a real two-page setting; rotating back
+ // does not mutate the preference but forces a usable single PDF/text page.
+ await native.setViewportSize({width:980,height:700});await native.waitForTimeout(150);await settings(native);check(await native.locator('#reader-spread').isVisible(),'Android landscape tablet shows available spread controls');await native.locator('[data-reader-spread=two]').click();await native.waitForFunction(()=>document.body.classList.contains('two-pages'));
+ await native.setViewportSize({width:390,height:844});await native.waitForFunction(()=>document.querySelector('#reader-spread').hidden&&!document.body.classList.contains('two-pages'));check(await native.locator('#reader-spread').isHidden(),'portrait hides unavailable spread and uses one page');await native.evaluate(()=>window.mangoAndroidBack());
  await native.evaluate(()=>window.mangoAndroidBack());await native.waitForSelector('#library:not([hidden])');await native.waitForTimeout(150);check(brightnessCalls.at(-1)===null,'return to library restores Android default window brightness');
  await native.locator('#catalog .tile-open').first().click();await waitBook(native);await native.waitForTimeout(150);check(brightnessCalls.at(-1)===65,'reopen book applies saved Android reading brightness');
  await nativeCtx.close();

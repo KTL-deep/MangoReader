@@ -19,6 +19,39 @@ export function pdfReadingProgress(index,total){
  if(index>=total-1)return 100;
  return Math.min(99,Math.max(0,Math.floor(100*index/(total-1))))
 }
+// Preserve the integer synchronized progress protocol, but derive display
+// precision from the existing character anchor or exact PDF sheet. The
+// geometry is local, immutable for this book hash, and is never synchronized.
+export function makeProgressGeometry(book){
+ if(!book||book.pdf)return null;
+ let total=0,entries=0;
+ const chapters=book.chap.map(c=>{const base=total,ends=[0];for(const p of c.p){total+=Math.max(1,typeof p==='string'?p.length:p.text?.length||1);ends.push(total-base);entries++}return{base,ends}});
+ return {version:1,total,entries,chapters}
+}
+export const cacheableGeometry=g=>g?.version===1&&Number.isSafeInteger(g.entries)&&g.entries>=0&&g.entries<=50000&&Number.isSafeInteger(g.total)&&g.total>0&&Array.isArray(g.chapters)&&g.chapters.length<=50000?g:null;
+export function textProgressAt(geometry,ch,a){
+ if(geometry?.version!==1||!Number.isFinite(geometry.total)||geometry.total<=0)return null;
+ const w=geometry.chapters?.[ch];if(!w||!Number.isFinite(w.base)||!Array.isArray(w.ends))return null;
+ const p=a?.p??0,c=a?.c??0;
+ if(!Number.isInteger(p)||p<0||p>=w.ends.length-1||!Number.isFinite(c)||c<0)return null;
+ const start=w.ends[p],end=w.ends[p+1];if(!Number.isFinite(start)||!Number.isFinite(end))return null;
+ return Math.max(0,Math.min(99.9,100*(w.base+start+Math.min(c,end-start))/geometry.total))
+}
+const validPercent=v=>Math.max(0,Math.min(100,Number(v)||0));
+export const progressAnchorKey=m=>JSON.stringify([m?.idx??0,m?.y??0,m?.readPct??0,m?.leaf?.p??null,m?.leaf?.c??null,m?.leaf?.chapter??null,m?.leaf?.spread??null,m?.leaf?.r??null]);
+export function preciseReadingProgress(m,geometry=m?.progressGeometry){
+ const raw=validPercent(m?.readPct);if(raw>=100)return 100;
+ if(!raw&&!readingStatus(m))return 0;
+ if(String(m?.ext).toLowerCase()==='pdf'&&Number.isInteger(m.idx)&&Number.isInteger(m.parts)&&m.parts>1)return Math.max(0,Math.min(99.9,100*m.idx/(m.parts-1)));
+ // The chapter/paragraph/character anchor is authoritative. If a legacy row
+ // has only its integer percent, do not invent sub-percent precision.
+ const detail=(m?.leaf&&Number.isInteger(m.leaf.p)||m?.idx>0)?textProgressAt(geometry,m.idx??0,m.leaf):null;
+ if(detail!==null&&detail>=Math.floor(raw)-.05&&detail<Math.floor(raw)+1.05)return detail;
+ const measured=m?.progressMeasurement;
+ if(measured?.key===progressAnchorKey(m)&&Number.isFinite(measured.value)&&Math.floor(measured.value)===Math.floor(raw))return Math.min(99.9,Math.max(0,measured.value));
+ return Math.min(99.9,raw)
+}
 export function displayedProgress(value){
- const n=Number(value)||0;return n>=100?100:Math.min(99,Math.max(0,Math.floor(n)))
+ const n=validPercent(value),rounded=n>=100?100:Math.min(99.9,Math.round(n*10)/10);
+ return rounded.toFixed(1).replace('.',',')
 }

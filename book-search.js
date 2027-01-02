@@ -22,10 +22,26 @@ export function searchablePdf(items) {
 
 const highlightKey='mango-book-search';
 let wrapped=[];
+// Removing fallback wrappers must not destroy a real text selection being
+// made for a quote. Restore its text offsets within the original paragraph.
+function selectedOffsets(){
+ const s=globalThis.getSelection?.();if(!s||s.isCollapsed||!s.anchorNode||!s.focusNode)return null;
+ const par=n=>(n.nodeType===1?n:n.parentElement)?.closest('[data-p]'),p=par(s.anchorNode);
+ if(!p||p!==par(s.focusNode)||!wrapped.some(m=>p.contains(m)))return null;
+ const offset=(n,o)=>{const r=new Range();r.selectNodeContents(p);r.setEnd(n,o);return r.toString().length};
+ return {s,p,a:offset(s.anchorNode,s.anchorOffset),f:offset(s.focusNode,s.focusOffset)}
+}
+function restoreOffsets(saved){
+ if(!saved?.p.isConnected)return;
+ const {s,p,a,f}=saved,point=n=>{const walk=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);let t,last;
+  while(t=walk.nextNode()){last=t;if(n<=t.length)return [t,n];n-=t.length}return last?[last,last.length]:[p,0]};
+ try{s.setBaseAndExtent(...point(a),...point(f))}catch{}
+}
 export function clearPaint(){
  globalThis.CSS?.highlights?.delete(highlightKey);
+ const selected=wrapped.length?selectedOffsets():null;
  for(const mark of wrapped){if(mark.parentNode){const parent=mark.parentNode;mark.replaceWith(...mark.childNodes);parent.normalize()}}
- wrapped=[];
+ wrapped=[];restoreOffsets(selected);
 }
 export function paintMatch(root,start,end,expected){
  clearPaint();
@@ -49,8 +65,19 @@ export function paintMatch(root,start,end,expected){
 }
 
 export function attachBookSearch({field,submit,results,current,onSelect,message}){
- let generation=0,active=null;
- const reset=(clearField=false)=>{generation++;active=null;clearPaint();results.replaceChildren();if(clearField)field.value=''};
+ let generation=0,selection=0,active=null,timer=0,frame=0;
+ const dismiss=()=>{active=null;clearTimeout(timer);cancelAnimationFrame(frame);timer=frame=0;clearPaint()};
+ const reset=(clearField=false)=>{generation++;selection++;dismiss();results.replaceChildren();if(clearField)field.value=''};
+ // Start the lifetime after navigation has settled and the real page has
+ // had a paint opportunity; repainting a spread must not extend it.
+ const presented=chosen=>{
+  if(active!==chosen)return;
+  frame=requestAnimationFrame(()=>{if(active!==chosen)return;
+   frame=requestAnimationFrame(()=>{if(active!==chosen)return;frame=0;
+    timer=setTimeout(()=>{if(active===chosen)dismiss()},4500)
+   })
+  })
+ };
  const paint=(root,visibleChapter,flow)=>{
   clearPaint();if(!active||active.book!==current())return null;
   const h=active.hit,selector=active.book.pdf?'[data-pdfpage="'+h.chapter+'"] [data-p="0"]':
@@ -75,7 +102,14 @@ export function attachBookSearch({field,submit,results,current,onSelect,message}
      const hit={chapter:i,p:j,start,end,text:(pdf?pdf.raw:s).slice(start,end)};
      const button=document.createElement('button'),em=document.createElement('mark');
      em.textContent=m[0];button.append(s.slice(Math.max(0,at-28),at),em,s.slice(to,to+50));
-     button.onclick=()=>{if(!valid())return;onSelect(hit,()=>{if(!valid())return false;active={book,hit};return true}).catch(e=>{if(valid())message(e.message)})};
+     button.onclick=()=>{
+      if(!valid())return;
+      dismiss();const picked=++selection,chosen={book,hit};
+      const currentPick=()=>valid()&&picked===selection;
+      onSelect(hit,()=>{if(!currentPick())return false;active=chosen;return true})
+       .then(ok=>{if(!currentPick()||active!==chosen)return;if(ok)presented(chosen);else dismiss()})
+       .catch(e=>{if(currentPick()){dismiss();message(e.message)}})
+     };
      results.append(button);total++;
     }
    }
@@ -85,5 +119,5 @@ export function attachBookSearch({field,submit,results,current,onSelect,message}
  }
  field.oninput=()=>reset();submit.onclick=()=>search().catch(e=>message(e.message));
  field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();submit.click()}};
- return {reset,paint};
+ return {reset,paint,dismiss};
 }

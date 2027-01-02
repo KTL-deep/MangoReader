@@ -22,4 +22,9 @@ jobs:
         run: CHROME_PATH="$(command -v google-chrome)" node book-search-qa.mjs
       - name: Compact reading menu and quote capture regression
         run: CHROME_PATH="$(command -v google-chrome)" node reader-compact-menu-qa.mjs
+      - name: Decimal progress and foreground display wake lock
+        run: |
+          CHROME_PATH="$(command -v google-chrome)" node reader-progress-qa.mjs
+          CHROME_PATH="$(command -v google-chrome)" node reader-wake-qa.mjs
+          CHROME_PATH="$(command -v google-chrome)" node reader-timer-qa.mjs
       - run: test -s dist/legal/LICENSE && test -s dist/legal/THIRD-PARTY.md && test -s docs/index.html && test -s docs/en.html

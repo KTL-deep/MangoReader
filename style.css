@@ -327,3 +327,6 @@ body[data-paper=dark] #page ::highlight(mango-book-search){background-color:#775
 body[data-paper=dark] #page mark.book-search-fallback{background:#775628;color:#fff4db}
 #page .pdf-textlayer ::highlight(mango-book-search),body[data-paper=dark] #page .pdf-textlayer ::highlight(mango-book-search){background-color:rgba(221,151,35,.48);color:transparent}
 #page .pdf-textlayer mark.book-search-fallback,body[data-paper=dark] #page .pdf-textlayer mark.book-search-fallback{background:rgba(221,151,35,.48);color:transparent}
+
+/* Percentage uses a locale decimal and must fit beside the bar at 320px. */
+.tile-progress>span:last-child{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}#catalog:not(.as-list) .tile-open>.tile-progress>span:last-child{flex:0 0 6ch}#catalog.as-list .tile-open>.tile-progress{min-width:0}#catalog.as-list .tile-open>.tile-progress .progressbar{flex:0 0 24px}#continue .tile-progress .progressbar{flex:1 1 0;min-width:12px}#continue .tile-progress{min-width:0}#counter{font-variant-numeric:tabular-nums;white-space:nowrap}
