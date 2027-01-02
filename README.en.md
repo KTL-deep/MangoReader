@@ -16,12 +16,12 @@ Windows · Android · MIT
 
 ## Download
 
-**Version 0.1.20 · stable release**
+**Version 0.1.21 · stable release**
 
 | Platform | Build |
 |---|---|
-| Android (ARM64) | [APK](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.20/MangoReader-0.1.20-Android.apk) |
-| Windows x64 | [Installer](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.20/MangoReader-0.1.20-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.20/MangoReader-0.1.20-Windows-x64-Portable.zip) |
+| Android (ARM64) | [APK](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.21/MangoReader-0.1.21-Android.apk) |
+| Windows x64 | [Installer](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.21/MangoReader-0.1.21-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.21/MangoReader-0.1.21-Windows-x64-Portable.zip) |
 
 [All releases and changes](https://github.com/KTL-deep/MangoReader/releases)
 
@@ -45,7 +45,7 @@ Pull down from the top of the library, or scroll upward while already at the top
 - **Your reading page.** Adjust book font, font size, line spacing, margins, one/two pages, page turns or continuous scrolling. Import TTF/OTF fonts. Choose paper color independently of the light/dark interface theme.
 - **Library.** Covers, progress, search, collections and tags, grid/list views. Sort by title, author, date added, last read or progress in either direction; your sort preference is saved locally, and unknown older timestamps remain last. Reading shows books with actual unfinished progress; Read means 100%. Deferred shows books explicitly marked as deferred. Long-press or open a card's context menu to edit its details.
 - **Highlights and notes.** Save selected passages and comments; export a book's quotes to Markdown (ready for Mango Notes) or TXT. No direct Mango Notes integration.
-- **Navigation.** Table of contents, in-book search, bookmarks, Windows arrow keys and Android taps/swipes. Tap the page counter to switch between pages and percentage.
+- **Navigation.** Table of contents, in-book search with precise highlights on the selected passage (including searchable text in PDFs), bookmarks, Windows arrow keys and Android taps/swipes. Tap the page counter to switch between pages and percentage.
 - **Reading timer.** Choose a duration; tap the countdown to pause or resume it.
 
 ![Mango Reader library with covers and reading progress](docs/assets/screens/desktop-library-light.png)

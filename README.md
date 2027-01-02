@@ -16,12 +16,12 @@ Windows · Android · MIT
 
 ## Скачать
 
-**Версия 0.1.20 · стабильная версия**
+**Версия 0.1.21 · стабильная версия**
 
 | Платформа | Сборка |
 |---|---|
-| Android (ARM64) | [APK](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.20/MangoReader-0.1.20-Android.apk) |
-| Windows x64 | [Установщик](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.20/MangoReader-0.1.20-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.20/MangoReader-0.1.20-Windows-x64-Portable.zip) |
+| Android (ARM64) | [APK](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.21/MangoReader-0.1.21-Android.apk) |
+| Windows x64 | [Установщик](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.21/MangoReader-0.1.21-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.21/MangoReader-0.1.21-Windows-x64-Portable.zip) |
 
 [Все релизы и изменения](https://github.com/KTL-deep/MangoReader/releases)
 
@@ -38,6 +38,8 @@ Windows · Android · MIT
 - **Windows Portable:** проверенный новый EXE сохраняется, приложение закрывается и открывает папку для ручного запуска новой версии.
 
 ## Возможности
+
+- **Поиск в книге.** Выбранное совпадение подсвечивается прямо на странице, включая PDF с текстовым слоем. Подсветка временная и не сохраняется как цитата.
 
 - **Спокойное чтение.** В режиме чтения остаются текст, номер страницы, ненавязчивая информация о главе и закладка. На большом экране по умолчанию две страницы, на телефоне одна.
 - **Настраиваемая страница.** Шрифт книги, размер, интервал, поля, одно- или двустраничный режим, перелистывание или непрерывная прокрутка. Импорт TTF/OTF. Цвет бумаги независим от светлой/тёмной темы интерфейса.

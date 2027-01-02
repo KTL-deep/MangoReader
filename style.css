@@ -319,3 +319,11 @@ header.position-sync-host .brand,header.position-sync-host .top-actions{flex:0 0
 #syncpanel #davimportstatus{flex:none;min-height:0;max-height:76px;overflow:auto;overflow-wrap:anywhere;margin:0;padding:4px 0}
 #syncpanel #davimportstatus[hidden]{display:none}
 #syncpanel #davimportstatus[data-state=busy]{color:var(--accent-ink)}
+
+/* Search colour follows the reading paper, independent of the app shell. */
+#page ::highlight(mango-book-search){background-color:#edbd6b;color:#271a09}
+body[data-paper=dark] #page ::highlight(mango-book-search){background-color:#775628;color:#fff4db}
+#page mark.book-search-fallback{background:#edbd6b;color:#271a09;border:0;padding:0}
+body[data-paper=dark] #page mark.book-search-fallback{background:#775628;color:#fff4db}
+#page .pdf-textlayer ::highlight(mango-book-search),body[data-paper=dark] #page .pdf-textlayer ::highlight(mango-book-search){background-color:rgba(221,151,35,.48);color:transparent}
+#page .pdf-textlayer mark.book-search-fallback,body[data-paper=dark] #page .pdf-textlayer mark.book-search-fallback{background:rgba(221,151,35,.48);color:transparent}
