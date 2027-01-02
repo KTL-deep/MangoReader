@@ -22,3 +22,18 @@
 #resetprogressconfirm p{margin:0 0 12px;line-height:1.45;font-size:14px;overflow-wrap:anywhere}
 #resetprogressconfirm #confirmresetprogress{background:var(--accent);color:var(--accent-on);border-color:transparent}
 @media(pointer:coarse){#bookinfo :is(.card-secondary,.row) button,#resetprogressconfirm button,#bookinfo>label input,#bookinfo>label .select-trigger{min-height:40px}}
+
+#bookinfo #collection-suggestions:not([hidden]){
+ display:grid;gap:2px;margin:2px 0 7px calc(5.25rem + 6px);
+ max-height:min(188px,30dvh);min-width:0;overflow:auto;overscroll-behavior:contain;
+ border:1px solid var(--rule);border-radius:11px;padding:3px;background:var(--bg);
+}
+#bookinfo #collection-suggestions button{
+ min-width:0;min-height:34px;padding:7px 8px;border:0;border-radius:8px;
+ background:transparent;color:var(--fg);text-align:left;font:400 13px/1.35 Inter,system-ui,sans-serif;
+ overflow-wrap:anywhere;white-space:normal;
+}
+#bookinfo #collection-suggestions button:is(:hover,[aria-selected=true]){
+ background:color-mix(in srgb,var(--accent) 18%,var(--surface));color:var(--accent-ink)
+}
+@media(pointer:coarse){#bookinfo #collection-suggestions button{min-height:44px}}

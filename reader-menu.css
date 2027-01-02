@@ -153,3 +153,75 @@ body.reading #page .pdf-textlayer ::selection{background:color-mix(in srgb,var(-
 body.reading .footline #clockleft{font:400 11px/1 Inter,system-ui,sans-serif;letter-spacing:0;color:var(--paper-muted);font-variant-numeric:tabular-nums;opacity:.72}
 
 html[data-reader-platform=mobile] body.reading.chrome-open #reader-timer:not([hidden]){bottom:var(--timer-keyboard-inset,0px);max-height:min(calc(100dvh - var(--safe-top,0px) - 24px),var(--timer-available-height,100dvh))}
+
+
+/* Tablet sheets remain at a comfortable reading width rather than spanning
+   both pages. Align to the right from the reading-menu button, without a
+   horizontal transform: pointer drag and the
+   sheet's entrance/exit animations own its transform. */
+@media(min-width:600px){
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading{
+  --tablet-reader-panel-width:384px;
+  --tablet-reader-panel-padding:16px;
+  --tablet-reader-panel-gap:max(12px,env(safe-area-inset-bottom,0px));
+  --tablet-reader-panel-right:max(12px,env(safe-area-inset-right,0px));
+  --tablet-reader-panel-left:max(12px,env(safe-area-inset-left,0px));
+ }
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading.chrome-open .reader-sheet:not([hidden]),
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading.chrome-open #tools:not([hidden]){
+  inset:auto var(--tablet-reader-panel-right) var(--tablet-reader-panel-gap) auto;
+  width:min(var(--tablet-reader-panel-width),calc(100vw - var(--tablet-reader-panel-left) - var(--tablet-reader-panel-right)));
+  margin:0;padding:0 var(--tablet-reader-panel-padding) 10px;border-radius:20px;
+  max-height:calc(100dvh - var(--safe-top,0px) - var(--tablet-reader-panel-gap) - 16px);
+ }
+ /* Keep the grip reachable while a short, landscape sheet scrolls. */
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading .reader-sheet .reader-drag{
+  position:sticky;top:0;z-index:3;width:calc(100% + 2 * var(--tablet-reader-panel-padding));margin-inline:calc(-1 * var(--tablet-reader-panel-padding));
+  background:var(--reader-panel-bg);border-radius:0;
+ }
+ /* A tighter rhythm keeps the landscape panel under 430dp tall without
+    shrinking the text or the 44dp interactive targets. */
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading .reader-sheet h2{margin:0 0 8px}
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #tools .reader-type-row{gap:7px;margin-bottom:8px}
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #tools .reader-form-caption{margin:0 0 5px}
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #tools .reader-themes{gap:6px;margin-bottom:8px}
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #tools .reader-themes button{min-height:60px;border-radius:11px;gap:3px}
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #tools .reader-adjustments{padding:6px 0}
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #tools .reader-adjustments button{min-height:44px;gap:3px;padding-inline:8px}
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #tools .reader-adjustments button:first-child{padding-left:0}
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #tools .reader-choice-row{margin:7px 0 5px}
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #tools .reader-choice-row .reader-form-caption{margin-bottom:4px}
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #tools .reader-segmented{padding:2px}
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #tools .reader-segmented button{min-height:44px}
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #reader-timer .timer-presets button{min-height:44px}
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading.chrome-open #reader-timer:not([hidden]){
+  bottom:calc(var(--tablet-reader-panel-gap) + var(--timer-keyboard-inset,0px));
+  max-height:min(calc(100dvh - var(--safe-top,0px) - var(--tablet-reader-panel-gap) - 16px),var(--timer-available-height,100dvh));
+ }
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #finder:not([hidden]){
+  left:auto;right:var(--tablet-reader-panel-right);transform:none;
+  width:min(var(--tablet-reader-panel-width),calc(100vw - var(--tablet-reader-panel-left) - var(--tablet-reader-panel-right)));
+ }
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #dialog[open]{
+  box-sizing:border-box;display:block;position:fixed;inset:auto var(--tablet-reader-panel-right) var(--tablet-reader-panel-gap) auto;
+  margin:0;width:min(var(--tablet-reader-panel-width),calc(100vw - var(--tablet-reader-panel-left) - var(--tablet-reader-panel-right)));
+  max-width:none;max-height:min(76dvh,calc(100dvh - var(--safe-top,0px) - var(--tablet-reader-panel-gap) - 16px));
+  padding:14px var(--tablet-reader-panel-padding);border-radius:20px;overflow:auto;overscroll-behavior:contain;
+ }
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #dialog h2{margin-top:0}
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #finder :is(#query,#runfind),
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #dialog :is(.annotation-tabs button,#export,#close,#close-bookmarks){min-height:44px}
+ /* Reading-only nested selectors also stay against the right edge, even
+    when rotation or a keyboard resizes the viewport while they are open. */
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #select-menu[open]{
+  inset:auto var(--tablet-reader-panel-right) var(--tablet-reader-panel-gap) auto!important;
+  margin:0;width:min(350px,calc(100vw - var(--tablet-reader-panel-left) - var(--tablet-reader-panel-right)));
+  max-width:none;max-height:calc(100dvh - var(--safe-top,0px) - var(--tablet-reader-panel-gap) - 16px);
+  border-radius:16px;padding:17px 14px 14px;animation:none;
+ }
+ html[data-reader-platform=mobile][data-reader-tablet] body.reading #font-manager[open]{
+  position:fixed;inset:auto var(--tablet-reader-panel-right) var(--tablet-reader-panel-gap) auto;
+  margin:0;width:min(360px,calc(100vw - var(--tablet-reader-panel-left) - var(--tablet-reader-panel-right)));
+  max-height:calc(100dvh - var(--safe-top,0px) - var(--tablet-reader-panel-gap) - 16px);
+ }
+}

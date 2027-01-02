@@ -14,6 +14,7 @@ import {setupShelfSort} from './library-sort.js';
 import {matchesReadingFilter,pdfReadingProgress,displayedProgress,makeProgressGeometry,cacheableGeometry,textProgressAt,preciseReadingProgress,progressAnchorKey} from './reading-progress.js';
 import {markQuote,reviseQuote,bumpPosition,patchMetadata,toggleBookmark,deleteRecord,restoreRecord,positionToken,positionProjection} from './sync-merge.js';
 import {libraryDb,activeLibraryName,profileName,activateLibraryName,localOp,storeForDb,sourceVisible} from './local-library.js';
+import {attachCollectionSuggestions,collectionNames,resolveCollection} from './collections.js';
 import {setFilter,matches,tagsOf,tagChips,key as tagKey} from './tags.js';import {paintShelf} from './shelf.js';import {preparePdfPages,commitPdfPages,resizePdfPages} from './pdf-pages.js';import '@fontsource/inter/400.css';import '@fontsource/inter/600.css';import {renderRich} from './rich.js';import {readFile} from './books.js';
 const $=id=>document.getElementById(id),el=(tag,s)=>Object.assign(document.createElement(tag),{textContent:s}),on=(id,fn)=>$(id).onclick=fn,msg=s=>{$('msg').textContent=s;let el=$('library-msg');if(el){el.textContent=s;el.hidden=!s}};
 const readingWake=createReadingWakeLock({native:window.__TAURI_INTERNALS__?async enabled=>{const {invoke}=await import('@tauri-apps/api/core');return invoke('reader_keep_awake',{enabled})}:null,requestScreen:()=>navigator.wakeLock?.request('screen')});
@@ -78,7 +79,7 @@ let all=(await binding.store.all()).filter(m=>sourceVisible(m,binding.scope));
 // In explicit local mode show real cached/local files, not metadata-only
 // account catalog rows retained solely to merge future source imports.
 if(!binding.scope){const files=new Set(await binding.store.fileIds());all=all.filter(m=>files.has(m.id))}
-if(libSeq!==opening||db!==binding.db||currentScope()!==binding.scope)return;cancelPagination();resetExitBack();gen++;bookSearch.reset(true);readerMenu?.close();readerMenu?.applyBrightness(false);document.body.classList.remove('reading','chrome-open','spread-mode','scroll-mode','two-pages');window.speechSynthesis?.cancel();book?.dispose?.();book?.pdf?.destroy();book=meta=null;document.body.classList.remove('focused');$('reader').hidden=true;$('page').replaceChildren();pageRevision++;if(globalThis.CSS?.highlights)CSS.highlights.delete('mango-pdf-quotes');$('capture').hidden=true;$('library').hidden=false;setFilter($('group'),all);let q=$('search').value.toLocaleLowerCase();let state=document.querySelector('.chips .sel')?.dataset.state||'';let filtered=shelfSort.sort(all.filter(x=>matchesReadingFilter(x,state)&&matches(x,$('group').value)&&(x.title+' '+x.author+' '+(x.tags||[]).join(' ')).toLocaleLowerCase().includes(q)));let take=async m=>{if(openingBook||leavingReader||!currentBinding(binding))return;try{
+if(libSeq!==opening||db!==binding.db||currentScope()!==binding.scope)return;cancelPagination();resetExitBack();gen++;bookSearch.reset(true);readerMenu?.close();readerMenu?.applyBrightness(false);document.body.classList.remove('reading','chrome-open','spread-mode','scroll-mode','two-pages');window.speechSynthesis?.cancel();book?.dispose?.();book?.pdf?.destroy();book=meta=null;document.body.classList.remove('focused');$('reader').hidden=true;$('page').replaceChildren();pageRevision++;if(globalThis.CSS?.highlights)CSS.highlights.delete('mango-pdf-quotes');$('capture').hidden=true;$('library').hidden=false;setFilter($('group'),all);let q=$('search').value.toLocaleLowerCase();let state=document.querySelector('.chips .sel')?.dataset.state||'';let filtered=shelfSort.sort(all.filter(x=>matchesReadingFilter(x,state)&&matches(x,$('group').value)&&(x.title+' '+x.author+' '+(x.collection||'')+' '+(x.tags||[]).join(' ')).toLocaleLowerCase().includes(q)));let take=async m=>{if(openingBook||leavingReader||!currentBinding(binding))return;try{
  const latest=await binding.store.get(m.id);if(!currentBinding(binding)||!sourceVisible(latest,binding.scope))return;
  const file=await binding.store.file(m.id);if(!currentBinding(binding)||!sourceVisible(await binding.store.get(m.id),binding.scope)||!currentBinding(binding))return;
  if(!file){msg(binding.scope?'Файл книги ещё не загружен. В настройках синхронизации нажмите «Импорт книг».':'Локальный файл книги недоступен.');return}
@@ -414,13 +415,19 @@ async function cancelPendingFor(id,target){
 on('cancelpendingdelete',()=>cancelPendingFor(editTarget?.id,null));
 on('cancelpendingconfirm',()=>cancelPendingFor(deleteTarget?.id,deleteTarget));
 let editTarget;
+const collectionSuggestions=attachCollectionSuggestions({input:$('collection'),list:$('collection-suggestions'),dialog:$('bookinfo')});
+async function visibleCollectionBooks(binding){
+ let books=(await binding.store.all()).filter(m=>sourceVisible(m,binding.scope));
+ if(!binding.scope){const files=new Set(await binding.store.fileIds());books=books.filter(m=>files.has(m.id))}
+ return books
+}
 attachBookProgressReset({getTarget:()=>editTarget&&currentBinding(editBinding)?{id:editTarget.id,title:editTarget.title,binding:editBinding}:null,isCurrent:currentBinding,changed:id=>autoSync.changed(id),refresh:refreshShelf,report:msg});
 async function editInfo(m,binding){
  const latest=await binding.store.get(m.id);if(!currentBinding(binding)||!sourceVisible(latest,binding.scope)||openingBook)return;
- let all=(await binding.store.all()).filter(m=>sourceVisible(m,binding.scope));if(!currentBinding(binding)||openingBook||!all.some(x=>x.id===m.id))return;
+ const all=await visibleCollectionBooks(binding);if(!currentBinding(binding)||openingBook||!all.some(x=>x.id===m.id))return;
  editBinding=binding;editTarget=structuredClone(latest);m=latest;paintPendingCard(m.id);$('collection').value=m.collection||'';$('tags').value=(m.tags||[]).join(', ');$('state').value=m.state||'Читаю';
- let refresh=()=>tagChips(all,$('tags'),$('known-tags'));$('tags').oninput=refresh;refresh();$('bookinfo').showModal()
-}$('group').onchange=()=>{localStorage.setItem('shelf-filter',$('group').value);library()};on('cancelinfo',()=>$('bookinfo').close());on('saveinfo',async()=>{let m=editTarget,binding=editBinding;if(!m||!currentBinding(binding))return;const collection=$('collection').value.trim().slice(0,100),tags=tagsOf($('tags').value.split(',')),state=$('state').value,collectionChanged=collection!==(m.collection||''),stateChanged=state!==(m.state||'Читаю'),norm=tagKey,before=new Set((m.tags||[]).map(norm)),after=new Set(tags.map(norm)),removed=new Set([...before].filter(t=>!after.has(t))),added=tags.filter(t=>!before.has(norm(t)));try{
+ collectionSuggestions.setBooks(all);let refresh=()=>tagChips(all,$('tags'),$('known-tags'));$('tags').oninput=refresh;refresh();$('bookinfo').showModal()
+}$('group').onchange=()=>{localStorage.setItem('shelf-filter',$('group').value);library()};on('cancelinfo',()=>$('bookinfo').close());on('saveinfo',async()=>{let m=editTarget,binding=editBinding;if(!m||!currentBinding(binding))return;try{const typed=$('collection').value,original=m.collection||'';const choices=await visibleCollectionBooks(binding);if(!currentBinding(binding)||editTarget!==m||!$('bookinfo').open)return;const collection=typed===original?original:resolveCollection(typed,collectionNames(choices)),tags=tagsOf($('tags').value.split(',')),state=$('state').value,collectionChanged=collection!==(m.collection||''),stateChanged=state!==(m.state||'Читаю'),norm=tagKey,before=new Set((m.tags||[]).map(norm)),after=new Set(tags.map(norm)),removed=new Set([...before].filter(t=>!after.has(t))),added=tags.filter(t=>!before.has(norm(t)));
  await binding.store.patch(m.id,latest=>{if(!currentBinding(binding)||!sourceVisible(latest,binding.scope))return;let patch={};if(collectionChanged)patch.collection=collection;if(stateChanged)patch.state=state;
  if(removed.size||added.length)patch.tags=tagsOf([...(latest.tags||[]).filter(t=>!removed.has(norm(t))),...added]);
  if(Object.keys(patch).length)patchMetadata(latest,patch);return latest});
@@ -598,6 +605,14 @@ document.addEventListener('click',e=>{
  }
 function mobileReader(){return /Android|iPhone|iPad/i.test(navigator.userAgent)||(!window.__TAURI_INTERNALS__&&matchMedia('(pointer:coarse)').matches)}
 document.documentElement.dataset.readerPlatform=mobileReader()?'mobile':'desktop';
+// A tablet's smallest screen dimension survives rotation and keyboard resizing.
+// Keep ordinary phone sheets full width; do not make a touch-capable Windows
+// desktop use the mobile layout.
+function updateReaderTablet(){
+ const tablet=mobileReader()&&(Math.min(screen.width,screen.height)>=600||Math.min(innerWidth,innerHeight)>=600);
+ document.documentElement.toggleAttribute('data-reader-tablet',tablet);
+}
+updateReaderTablet();window.addEventListener('resize',updateReaderTablet,{passive:true});
 for(const event of ['pointerdown','keydown','wheel','touchstart','input','change']){
  document.addEventListener(event,e=>{if(readingSession&&!e.target?.closest?.('#position-status')&&(e.isTrusted||event==='input'||event==='change'))markReadingInteraction()},{capture:true,passive:true})
 }
