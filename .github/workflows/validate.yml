@@ -20,4 +20,6 @@ jobs:
       - run: npm run build
       - name: Search highlight UI regression
         run: CHROME_PATH="$(command -v google-chrome)" node book-search-qa.mjs
+      - name: Compact reading menu and quote capture regression
+        run: CHROME_PATH="$(command -v google-chrome)" node reader-compact-menu-qa.mjs
       - run: test -s dist/legal/LICENSE && test -s dist/legal/THIRD-PARTY.md && test -s docs/index.html && test -s docs/en.html

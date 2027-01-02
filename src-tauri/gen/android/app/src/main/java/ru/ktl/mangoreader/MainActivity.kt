@@ -80,6 +80,10 @@ class MainActivity : TauriActivity() {
 
   override fun onPause() {
     notifyReaderLifecycle("mango-native-background")
+    // This is a per-window override, never a system brightness change.
+    val params=window.attributes
+    params.screenBrightness=android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+    window.attributes=params
     WindowCompat.getInsetsController(window, window.decorView)
       .show(WindowInsetsCompat.Type.statusBars())
     super.onPause()

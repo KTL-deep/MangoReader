@@ -16,12 +16,12 @@ Windows · Android · MIT
 
 ## Download
 
-**Version 0.1.21 · stable release**
+**Version 0.2.0 · stable release**
 
 | Platform | Build |
 |---|---|
-| Android (ARM64) | [APK](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.21/MangoReader-0.1.21-Android.apk) |
-| Windows x64 | [Installer](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.21/MangoReader-0.1.21-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/KTL-deep/MangoReader/releases/download/v0.1.21/MangoReader-0.1.21-Windows-x64-Portable.zip) |
+| Android (ARM64) | [APK](https://github.com/KTL-deep/MangoReader/releases/download/v0.2.0/MangoReader-0.2.0-Android.apk) |
+| Windows x64 | [Installer](https://github.com/KTL-deep/MangoReader/releases/download/v0.2.0/MangoReader-0.2.0-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/KTL-deep/MangoReader/releases/download/v0.2.0/MangoReader-0.2.0-Windows-x64-Portable.zip) |
 
 [All releases and changes](https://github.com/KTL-deep/MangoReader/releases)
 
@@ -41,10 +41,10 @@ Pull down from the top of the library, or scroll upward while already at the top
 
 ## Features
 
-- **Distraction-free reading.** Text, page number, discreet chapter information and bookmarks. Two-page mode by default on larger screens, one page on phones.
-- **Your reading page.** Adjust book font, font size, line spacing, margins, one/two pages, page turns or continuous scrolling. Import TTF/OTF fonts. Choose paper color independently of the light/dark interface theme.
+- **Distraction-free reading.** A compact “…” menu alongside the bookmark replaces the reading toolbar. Contents, search, bookmarks and quotes, page settings and timer are a tap or two away. Two-page mode by default on larger screens, one page on phones.
+- **Your reading page.** Adjust book font, font size, line spacing, margins, one/two pages, page turns or continuous scrolling. Import TTF/OTF fonts, choose one of four paper colors and adjust brightness (window on Android, visual page dimming on Windows). Quick controls work while reading; paper color is independent of the interface theme.
 - **Library.** Covers, progress, search, collections and tags, grid/list views. Sort by title, author, date added, last read or progress in either direction; your sort preference is saved locally, and unknown older timestamps remain last. Reading shows books with actual unfinished progress; Read means 100%. Deferred shows books explicitly marked as deferred. Long-press or open a card's context menu to edit its details.
-- **Highlights and notes.** Save selected passages and comments; export a book's quotes to Markdown (ready for Mango Notes) or TXT. No direct Mango Notes integration.
+- **Highlights and notes.** Save selected passages with a contextual quote button beside your selection and add comments; export a book's quotes to Markdown (ready for Mango Notes) or TXT. No direct Mango Notes integration.
 - **Navigation.** Table of contents, in-book search with precise highlights on the selected passage (including searchable text in PDFs), bookmarks, Windows arrow keys and Android taps/swipes. Tap the page counter to switch between pages and percentage.
 - **Reading timer.** Choose a duration; tap the countdown to pause or resume it.
 
@@ -53,7 +53,12 @@ Pull down from the top of the library, or scroll upward while already at the top
 <div align="center">
 <img src="docs/assets/screens/mobile-library-dark.png" width="245" alt="Android library in dark theme">  
 <img src="docs/assets/screens/mobile-reading-paper.png" width="245" alt="Reading on a phone">  
-<img src="docs/assets/screens/mobile-quotes-dark.png" width="245" alt="Quotes and comments on Android">
+<img src="docs/assets/screens/mobile-menu-dark.png" width="245" alt="New reading menu">
+</div>
+<div align="center">
+<img src="docs/assets/screens/mobile-settings-paper.png" width="245" alt="Reading settings">
+<img src="docs/assets/screens/mobile-quote-capture-dark.png" width="245" alt="Contextual quote capture">
+<img src="docs/assets/screens/mobile-quotes-dark.png" width="245" alt="Quotes and comments">
 </div>
 
 Screenshots show the working Russian-language interface in desktop and mobile viewport sizes, using fictional demo books with original cover art and text.
@@ -63,12 +68,12 @@ Screenshots show the working Russian-language interface in desktop and mobile vi
 | Action | Windows | Android |
 |---|---|---|
 | Turn pages | ← / →, window edge, mouse wheel in paged mode | Swipe or tap the edge |
-| Show the menu | Esc | Tap the center |
-| Return to library | Second Esc / back arrow | System Back |
+| Show the menu | Esc / “…” near bookmark | Tap the center / “…” near bookmark |
+| Return to library | Second Esc / Back to library | System Back |
 | Book details | Right click / card menu | Long press / card menu |
 | Toggle pages/percentage | Click page number | Tap page number |
 
-Esc first closes an open menu. Page counts in continuous scrolling are estimates; PDF uses its original sheet numbers.
+Esc opens the reading menu; a second Esc returns to the library. Any open secondary dialog is dismissed first. Page counts in continuous scrolling are estimates; PDF uses its original sheet numbers.
 
 ## Formats
 
